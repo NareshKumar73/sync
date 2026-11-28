@@ -137,18 +137,17 @@ public class FileService {
 				String name = path.getFileName().toString();
 
 				BasicFileAttributes meta;
-				long size = 0;
-				long time = 0;
-				boolean isDir = false;
-
 				try {
 					meta = Files.readAttributes(path, BasicFileAttributes.class);
-					size = meta.size();
-					time = meta.lastModifiedTime().toMillis();
-					isDir = meta.isDirectory();
 				} catch (IOException e) {
-					log.warn("Failed to read attributes for {}", path, e);
+					// Skip it rather than indexing a bogus zero-size placeholder - the file
+					// may have just been deleted/moved mid-listing.
+					log.warn("Skipping unreadable entry {}", path, e);
+					return;
 				}
+				long size = meta.size();
+				long time = meta.lastModifiedTime().toMillis();
+				boolean isDir = meta.isDirectory();
 
 				FileMeta fm = new FileMeta();
 				fm.setName(name);
@@ -210,17 +209,15 @@ public class FileService {
 			stream.filter(p -> !p.equals(appDir)).forEach(path -> {
 				String name = path.getFileName().toString();
 				BasicFileAttributes meta;
-				long size = 0;
-				long time = 0;
-				boolean isDir = false;
 				try {
 					meta = Files.readAttributes(path, BasicFileAttributes.class);
-					size = meta.size();
-					time = meta.lastModifiedTime().toMillis();
-					isDir = meta.isDirectory();
 				} catch (IOException e) {
-					log.warn("Failed to read attributes for {}", path, e);
+					log.warn("Skipping unreadable entry {}", path, e);
+					return;
 				}
+				long size = meta.size();
+				long time = meta.lastModifiedTime().toMillis();
+				boolean isDir = meta.isDirectory();
 				FileMeta fm = new FileMeta();
 				fm.setName(name);
 				fm.setRelativePath(appDir.relativize(path).toString().replace("\\", "/"));

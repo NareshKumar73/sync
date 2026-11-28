@@ -9,10 +9,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.source.open.payload.ApiMessage;
 
+import jakarta.validation.ConstraintViolationException;
 import tools.jackson.core.JacksonException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+	// @Validated-driven @RequestParam/@PathVariable constraints (e.g.
+	// NetworkController's sizeMB clamp) fail via this exception instead of
+	// Spring's own HandlerMethodValidationException, and are otherwise
+	// unhandled, resulting in a 500 - map it to 400 like other bad input.
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ResponseEntity<ApiMessage> constraintViolationExceptionHandler(ConstraintViolationException ex) {
+
+		ApiMessage apiMessage = new ApiMessage(ex.getMessage(), false);
+		return new ResponseEntity<>(apiMessage, HttpStatus.BAD_REQUEST);
+	}
 
 	@ExceptionHandler(ResourceNotFoundException.class)
 	public ResponseEntity<ApiMessage> resourceNotFoundExceptionHandler(ResourceNotFoundException ex) {

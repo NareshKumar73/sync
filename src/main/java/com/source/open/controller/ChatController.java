@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import com.source.open.payload.Chat;
 import com.source.open.util.ChatRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -23,7 +24,7 @@ public class ChatController {
     }
 
     @PostMapping
-    public ResponseEntity<Chat> addChat(@RequestBody Chat chat, HttpServletRequest request) {
+    public ResponseEntity<Chat> addChat(@Valid @RequestBody Chat chat, HttpServletRequest request) {
         chat.setSenderIp(request.getRemoteAddr());
         if (chat.getTimestamp() == null) {
             chat.setTimestamp(LocalDateTime.now());

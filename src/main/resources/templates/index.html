@@ -134,13 +134,13 @@
         <nav aria-label="breadcrumb" class="mb-4 surface-panel p-3 animate-fade-in">
             <ol class="breadcrumb mb-0">
                 <li class="breadcrumb-item"><a th:href="@{/}" class="text-decoration-none fw-medium text-primary">Root</a></li>
-                <th:block th:if="${pwd != null && pwd != ''}">
-                    <li th:each="p, iterStat : ${#strings.arraySplit(pwd, '/')}" 
-                        class="breadcrumb-item fw-medium" 
+                <th:block th:if="${!breadcrumbs.isEmpty()}">
+                    <li th:each="crumb, iterStat : ${breadcrumbs}"
+                        class="breadcrumb-item fw-medium"
                         th:classappend="${iterStat.last} ? 'active' : ''"
                         aria-current="page">
-                        <a th:if="${!iterStat.last}" th:href="@{'/d?path=' + ${#strings.substringBefore(pwd, p) + p}}" th:text="${p}" class="text-decoration-none text-primary"></a>
-                        <span th:if="${iterStat.last}" th:text="${p}" class="fw-medium text-light"></span>
+                        <a th:if="${!iterStat.last}" th:href="@{/d(path=${crumb.path})}" th:text="${crumb.name}" class="text-decoration-none text-primary"></a>
+                        <span th:if="${iterStat.last}" th:text="${crumb.name}" class="fw-medium text-light"></span>
                     </li>
                 </th:block>
             </ol>

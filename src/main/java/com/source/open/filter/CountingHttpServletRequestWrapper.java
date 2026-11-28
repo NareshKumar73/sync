@@ -5,11 +5,16 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 
 public class CountingHttpServletRequestWrapper extends HttpServletRequestWrapper {
 
     private final CountingServletInputStream countingStream;
+    private BufferedReader countingReader;
+    private long readerBytesRead = 0;
 
     public CountingHttpServletRequestWrapper(HttpServletRequest request) throws IOException {
         super(request);
@@ -21,8 +26,34 @@ public class CountingHttpServletRequestWrapper extends HttpServletRequestWrapper
         return countingStream;
     }
 
+    // A request body can be read via getInputStream() OR getReader(), never
+    // both - without this override, a form/JSON body read via getReader()
+    // would always report 0 bytes.
+    @Override
+    public BufferedReader getReader() throws IOException {
+        if (countingReader == null) {
+            BufferedReader original = super.getReader();
+            countingReader = new BufferedReader(new Reader() {
+                @Override
+                public int read(char[] cbuf, int off, int len) throws IOException {
+                    int read = original.read(cbuf, off, len);
+                    if (read > 0) {
+                        readerBytesRead += new String(cbuf, off, read).getBytes(StandardCharsets.UTF_8).length;
+                    }
+                    return read;
+                }
+
+                @Override
+                public void close() throws IOException {
+                    original.close();
+                }
+            });
+        }
+        return countingReader;
+    }
+
     public long getBytesRead() {
-        return countingStream.getBytesRead();
+        return countingStream.getBytesRead() + readerBytesRead;
     }
 
     private static class CountingServletInputStream extends ServletInputStream {

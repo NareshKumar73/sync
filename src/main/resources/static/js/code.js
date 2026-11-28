@@ -438,17 +438,27 @@ async function startChunkedUpload() {
     if (files.length === 0) return;
 
     document.getElementById('uploadProgressContainer').classList.remove('d-none');
-    
+
+    let successCount = 0;
     for (let i = 0; i < files.length; i++) {
-        await uploadFile(files[i]);
+        if (await uploadFile(files[i])) successCount++;
     }
-    
-    document.getElementById('uploadStatusText').innerText = "All uploads complete!";
+
+    const statusText = document.getElementById('uploadStatusText');
+    if (successCount === files.length) {
+        statusText.innerText = "All uploads complete!";
+        statusText.classList.remove('text-danger');
+    } else {
+        statusText.innerText = `${successCount} of ${files.length} file(s) uploaded - some failed.`;
+        statusText.classList.add('text-danger');
+    }
     setTimeout(() => {
         window.location.reload();
     }, 1500);
 }
 
+// Returns true if the file uploaded successfully, false otherwise - the caller
+// uses this to report an accurate summary instead of always claiming success.
 async function uploadFile(file) {
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
     document.getElementById('uploadStatusText').innerText = `Uploading ${file.name}...`;
@@ -829,8 +839,8 @@ async function showSystemIps() {
         for (const [nic, ip] of Object.entries(ipMap)) {
             tbody.innerHTML += `
                 <tr>
-                    <td class="fw-medium">${nic}</td>
-                    <td>${ip}</td>
+                    <td class="fw-medium">${escapeHtml(nic)}</td>
+                    <td>${escapeHtml(ip)}</td>
                 </tr>
             `;
         }

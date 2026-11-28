@@ -44,8 +44,35 @@ public class PageController {
 		model.addAttribute("form", new FileRequest());
 		model.addAttribute("ips", ipMap);
 		model.addAttribute("pwd", path == null ? "" : path);
+		model.addAttribute("breadcrumbs", buildBreadcrumbs(path));
 
 		return "index";
+	}
+
+	/**
+	 * One entry per path segment, each already carrying its own full cumulative
+	 * path - computed here instead of in the template, since
+	 * #strings.substringBefore(pwd, segment) silently resolves to the FIRST
+	 * occurrence of a repeated segment name, breaking links for a path like
+	 * "foo/bar/foo".
+	 */
+	private List<Map<String, String>> buildBreadcrumbs(String path) {
+		List<Map<String, String>> crumbs = new java.util.ArrayList<>();
+		if (path == null || path.isBlank()) {
+			return crumbs;
+		}
+		StringBuilder cumulative = new StringBuilder();
+		for (String segment : path.split("/")) {
+			if (segment.isEmpty()) {
+				continue;
+			}
+			if (cumulative.length() > 0) {
+				cumulative.append('/');
+			}
+			cumulative.append(segment);
+			crumbs.add(Map.of("name", segment, "path", cumulative.toString()));
+		}
+		return crumbs;
 	}
 
 	@GetMapping("/history")
@@ -61,8 +88,8 @@ public class PageController {
 					java.util.Objects.equals(c.getType(), th.getType()) && 
 					c.getTimestamp() != null && th.getTimestamp() != null) {
 					
-					long hoursDiff = java.time.Duration.between(th.getTimestamp(), c.getTimestamp()).toHours();
-					if (Math.abs(hoursDiff) <= 1) {
+					long minutesDiff = java.time.Duration.between(th.getTimestamp(), c.getTimestamp()).toMinutes();
+					if (Math.abs(minutesDiff) <= 60) {
 						long newSize = (c.getFileSize() != null ? c.getFileSize() : 0) + (th.getFileSize() != null ? th.getFileSize() : 0);
 						c.setFileSize(newSize);
 						merged = true;
@@ -102,13 +129,14 @@ public class PageController {
 		List<Map<String, String>> topIpsFormatted = ipTransfers.entrySet().stream()
 			.sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
 			.limit(5)
-			.map(e -> Map.of("ip", e.getKey(), "size", formatSize(e.getValue())))
+			// Map.of rejects a null value - null-coalesce in case a row has no ipAddress.
+			.map(e -> Map.of("ip", e.getKey() != null ? e.getKey() : "Unknown", "size", formatSize(e.getValue())))
 			.collect(java.util.stream.Collectors.toList());
 
 		List<Map<String, String>> topFilesFormatted = fileDownloads.entrySet().stream()
 			.sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
 			.limit(5)
-			.map(e -> Map.of("filename", e.getKey(), "size", formatSize(e.getValue())))
+			.map(e -> Map.of("filename", e.getKey() != null ? e.getKey() : "Unknown", "size", formatSize(e.getValue())))
 			.collect(java.util.stream.Collectors.toList());
 
 		List<com.source.open.payload.NetworkTraffic> networkTrafficList = networkTrafficRepository.findAll();

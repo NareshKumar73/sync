@@ -9,6 +9,7 @@ import oshi.hardware.NetworkIF;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -48,13 +49,13 @@ public class SystemMetricsService {
         }
     }
 
-    public Map<String, Object> getMetrics() {
+    public synchronized Map<String, Object> getMetrics() {
         Map<String, Object> metrics = new HashMap<>();
-        
+
         // CPU
         double cpuLoad = processor.getSystemCpuLoadBetweenTicks(prevTicks) * 100;
         prevTicks = processor.getSystemCpuLoadTicks();
-        metrics.put("cpu", String.format("%.1f", cpuLoad));
+        metrics.put("cpu", String.format(Locale.ROOT, "%.1f", cpuLoad));
         
         // Memory
         long totalMem = memory.getTotal();
@@ -76,8 +77,10 @@ public class SystemMetricsService {
         
         long timeDiff = currentTime - lastNetworkTime;
         if (timeDiff > 0) {
-            long rxSpeed = ((currentRx - lastNetworkRx) * 1000) / timeDiff;
-            long txSpeed = ((currentTx - lastNetworkTx) * 1000) / timeDiff;
+            // A counter reset (e.g. an interface reconnecting) can make the current
+            // reading lower than the last one - clamp instead of reporting negative speed.
+            long rxSpeed = Math.max(0L, ((currentRx - lastNetworkRx) * 1000) / timeDiff);
+            long txSpeed = Math.max(0L, ((currentTx - lastNetworkTx) * 1000) / timeDiff);
             metrics.put("networkDownload", rxSpeed); // bytes per sec
             metrics.put("networkUpload", txSpeed); // bytes per sec
         } else {

@@ -10,11 +10,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -104,24 +108,23 @@ public class FileController {
 
 		StreamingResponseBody stream = client -> {
 
-			ZipOutputStream zipOut = new ZipOutputStream(client);
+			Set<String> usedEntryNames = new HashSet<>();
 
-			try {
+			try (ZipOutputStream zipOut = new ZipOutputStream(client)) {
 				for (String filecode : files) {
 					FileMeta fm = localFiles.get(filecode);
-					if (fm != null) {
-						zipOut.putNextEntry(new ZipEntry(fm.getName()));
-						Files.copy(fm.getPath(), zipOut);
+					if (fm == null || fm.isDirectory() || fm.getPath() == null || !Files.exists(fm.getPath())) {
+						continue;
 					}
+					zipOut.putNextEntry(new ZipEntry(uniqueZipEntryName(usedEntryNames, fm.getName())));
+					Files.copy(fm.getPath(), zipOut);
 				}
-				zipOut.finish();
 			} catch (Exception e) {
-				log.error(e);
-				response.setStatus(204);
+				log.error("Failed to build zip stream", e);
 			}
 		};
 
-		String filename = "custom_" + LocalDateTime.now() + ".zip";
+		String filename = "custom_" + LocalDateTime.now().format(ZIP_FILENAME_FORMAT) + ".zip";
 
 		HttpHeaders headers = new HttpHeaders();
 
@@ -144,14 +147,23 @@ public class FileController {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid path");
 			return;
 		}
+		if (!Files.isDirectory(folder)) {
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Not a folder");
+			return;
+		}
 
 		response.setContentType("application/zip");
 		response.setHeader("Content-Disposition", "attachment; filename=\"" + folder.getFileName() + ".zip\"");
 
-		try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream())) {
+		try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream());
+				Stream<Path> walk = Files.walk(folder)) {
 
-			Files.walk(folder).filter(Files::isRegularFile).forEach(file -> {
-				ZipEntry entry = new ZipEntry(folder.relativize(file).toString());
+			walk.filter(Files::isRegularFile).forEach(file -> {
+				// Zip entry names are always "/"-separated regardless of OS - a raw
+				// Windows path would leak backslashes into the archive and break
+				// cross-platform unzip tools.
+				String entryName = folder.relativize(file).toString().replace("\\", "/");
+				ZipEntry entry = new ZipEntry(entryName);
 				try {
 					zos.putNextEntry(entry);
 					Files.copy(file, zos);
@@ -199,6 +211,9 @@ public class FileController {
 
 	@PutMapping("/folder/rename")
 	public ResponseEntity<?> renameFolder(@RequestParam String path, @RequestParam String newRelativePath) {
+		if (newRelativePath == null || newRelativePath.isBlank()) {
+			return ResponseEntity.badRequest().body("newRelativePath is required");
+		}
 		Path dir = fs.getAppDir().resolve(path).normalize();
 		if (!dir.startsWith(fs.getAppDir()) || dir.equals(fs.getAppDir())) {
 			return ResponseEntity.badRequest().body("Invalid path");
@@ -372,6 +387,9 @@ public class FileController {
 
 	@PutMapping("/files/rename")
 	public ResponseEntity<?> renameFile(@RequestParam String filecode, @RequestParam String newRelativePath) {
+		if (newRelativePath == null || newRelativePath.isBlank()) {
+			return ResponseEntity.badRequest().body("newRelativePath is required");
+		}
 		FileMeta fm = lookupFile(filecode);
 		Path path = fm.getPath();
 		if (!path.normalize().startsWith(fs.getAppDir())) {
@@ -449,14 +467,21 @@ public class FileController {
 
 		List<ResourceRegion> regions;
 		HttpStatus status;
-		if (honorRange) {
-			List<HttpRange> ranges = HttpRange.parseRanges(rangeHeader);
-			regions = HttpRange.toResourceRegions(ranges, resource);
-			status = HttpStatus.PARTIAL_CONTENT;
-		} else {
-			// If-Range didn't match the current ETag: send the whole file instead.
-			regions = List.of(new ResourceRegion(resource, 0, fileSize));
-			status = HttpStatus.OK;
+		try {
+			if (honorRange) {
+				List<HttpRange> ranges = HttpRange.parseRanges(rangeHeader);
+				regions = HttpRange.toResourceRegions(ranges, resource);
+				status = HttpStatus.PARTIAL_CONTENT;
+			} else {
+				// If-Range didn't match the current ETag: send the whole file instead.
+				regions = List.of(new ResourceRegion(resource, 0, fileSize));
+				status = HttpStatus.OK;
+			}
+		} catch (IllegalArgumentException e) {
+			// A malformed or unsatisfiable Range header - 416, not a generic 500.
+			return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+					.header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize)
+					.build();
 		}
 
 		long bytesServed = regions.stream().mapToLong(ResourceRegion::getCount).sum();
@@ -481,9 +506,29 @@ public class FileController {
 		return fm;
 	}
 
+	// Colon-free (Windows-safe) timestamp for zip filenames, instead of raw
+	// LocalDateTime.now().toString() which contains colons.
+	private static final DateTimeFormatter ZIP_FILENAME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
+
+	/**
+	 * Disambiguates zip entry names - two selected files from different folders
+	 * can share the same filename, which would otherwise abort the whole zip
+	 * with a ZipException: duplicate entry.
+	 */
+	private String uniqueZipEntryName(Set<String> usedNames, String name) {
+		String candidate = name;
+		int suffix = 1;
+		while (!usedNames.add(candidate)) {
+			int dot = name.lastIndexOf('.');
+			candidate = dot > 0 ? name.substring(0, dot) + " (" + suffix + ")" + name.substring(dot)
+					: name + " (" + suffix + ")";
+			suffix++;
+		}
+		return candidate;
+	}
+
 	private String generateETag(FileMeta fm) {
-		String value = fm.getSizeInBytes() + "-" + fm.getLastModifiedEpoch();
-		return "\"" + Integer.toHexString(value.hashCode()) + "\"";
+		return "\"" + fm.getSizeInBytes() + "-" + fm.getLastModifiedEpoch() + "\"";
 	}
 
 	private void logTransfer(String type, String filename, String ipAddress, long size) {

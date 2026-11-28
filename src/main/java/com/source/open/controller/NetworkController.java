@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.time.LocalDateTime;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import com.source.open.payload.ApiMessage;
@@ -21,11 +22,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
 @CrossOrigin("*")
 @RequiredArgsConstructor
 @RestController
+@Validated
 public class NetworkController {
 	
 	private final NetworkUtil nu;
@@ -51,7 +56,7 @@ public class NetworkController {
 	}
 
 	@PostMapping("/api/nodes")
-	public ResponseEntity<?> addNode(@RequestBody InstanceNode node) {
+	public ResponseEntity<?> addNode(@Valid @RequestBody InstanceNode node) {
 		Optional<InstanceNode> existing = nodeRepository.findByIpAddressAndPort(node.getIpAddress(), node.getPort());
 		if (existing.isPresent()) {
 			return ResponseEntity.badRequest().body(new ApiMessage("Node already exists.", false));
@@ -74,7 +79,7 @@ public class NetworkController {
 	}
 
 	@PostMapping("/api/nodes/test")
-	public ResponseEntity<ApiMessage> testNode(@RequestBody InstanceNode node) {
+	public ResponseEntity<ApiMessage> testNode(@Valid @RequestBody InstanceNode node) {
 		boolean isWorking = testConnection(node.getIpAddress(), node.getPort());
 		if (node.getId() != null) {
 			nodeRepository.findById(node.getId()).ifPresent(existing -> {
@@ -139,13 +144,14 @@ public class NetworkController {
 	}
 
 	@GetMapping("/api/speedtest/download")
-	public ResponseEntity<StreamingResponseBody> speedTestDownload(@RequestParam(defaultValue = "10") int sizeMB) {
-		int totalBytes = sizeMB * 1024 * 1024;
+	public ResponseEntity<StreamingResponseBody> speedTestDownload(
+			@RequestParam(defaultValue = "10") @Min(1) @Max(1024) int sizeMB) {
+		long totalBytes = (long) sizeMB * 1024 * 1024;
 		StreamingResponseBody stream = out -> {
 			byte[] buffer = new byte[8192];
-			int written = 0;
+			long written = 0;
 			while (written < totalBytes) {
-				int toWrite = Math.min(buffer.length, totalBytes - written);
+				int toWrite = (int) Math.min(buffer.length, totalBytes - written);
 				out.write(buffer, 0, toWrite);
 				written += toWrite;
 			}
