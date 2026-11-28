@@ -103,7 +103,8 @@ function filterByType(type, event) {
 function createFolderPrompt() {
     const name = prompt('New folder name:');
     if (!name) return;
-    if (name.includes('/') || name.includes('\\') || name.includes('..')) {
+    if (name.includes('/') || name.includes('\\') || name.includes('..')
+            || name.includes('<') || name.includes('>') || name.includes('"')) {
         showToast('Invalid folder name');
         return;
     }
@@ -113,10 +114,10 @@ function createFolderPrompt() {
     fetch(`/folder?relativePath=${encodeURIComponent(relativePath)}`, { method: 'POST' })
         .then(res => {
             if (!res.ok) throw new Error('Create folder failed');
-            showToast(`Folder "${name}" created`);
+            showToast(`Folder "${escapeHtml(name)}" created`);
             setTimeout(() => window.location.reload(), 800);
         })
-        .catch(() => showToast(`Failed to create folder "${name}"`));
+        .catch(() => showToast(`Failed to create folder "${escapeHtml(name)}"`));
 }
 
 function deleteItem(btn) {
@@ -131,10 +132,10 @@ function deleteItem(btn) {
     fetch(url, { method: 'DELETE' })
         .then(res => {
             if (!res.ok) throw new Error('Delete failed');
-            showToast(`Deleted "${name}"`);
+            showToast(`Deleted "${escapeHtml(name)}"`);
             setTimeout(() => window.location.reload(), 800);
         })
-        .catch(() => showToast(`Failed to delete "${name}"`));
+        .catch(() => showToast(`Failed to delete "${escapeHtml(name)}"`));
 }
 
 function renameItem(btn) {
@@ -143,7 +144,8 @@ function renameItem(btn) {
     const oldPath = btn.getAttribute('data-path');
     const newName = prompt(`Rename "${oldName}" to:`, oldName);
     if (!newName || newName === oldName) return;
-    if (newName.includes('/') || newName.includes('\\') || newName.includes('..')) {
+    if (newName.includes('/') || newName.includes('\\') || newName.includes('..')
+            || newName.includes('<') || newName.includes('>') || newName.includes('"')) {
         showToast('Invalid name');
         return;
     }
@@ -159,10 +161,10 @@ function renameItem(btn) {
     fetch(url, { method: 'PUT' })
         .then(res => {
             if (!res.ok) throw new Error('Rename failed');
-            showToast(`Renamed to "${newName}"`);
+            showToast(`Renamed to "${escapeHtml(newName)}"`);
             setTimeout(() => window.location.reload(), 800);
         })
-        .catch(() => showToast(`Failed to rename "${oldName}"`));
+        .catch(() => showToast(`Failed to rename "${escapeHtml(oldName)}"`));
 }
 
 // Storage Stats Strip

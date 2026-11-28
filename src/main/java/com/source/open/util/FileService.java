@@ -124,7 +124,10 @@ public class FileService {
 
 		localFiles.clear();
 
-		return listDirectory(null);
+		// Re-index the whole tree, not just the root - clearing localFiles then
+		// only listing the root would otherwise permanently drop every subfolder
+		// file's filecode until that subfolder is browsed again.
+		return listDirectoryRecursive();
 	}
 
 	public List<FileMeta> listDirectory(String relativePath) {
@@ -159,12 +162,16 @@ public class FileService {
 
 				FileMeta fm = new FileMeta();
 				fm.setName(name);
-				fm.setRelativePath(appDir.relativize(path).toString());
+				fm.setRelativePath(appDir.relativize(path).toString().replace("\\", "/"));
 				fm.setLastModifiedEpoch(time);
 				fm.setLastModified(new Date(time).toString());
 				fm.setPath(path);
 
-				String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(name)));
+				// Hash the full relative path, not just the filename - two files with the
+				// same name in different folders would otherwise collide on the same
+				// filecode (listDirectoryRecursive already hashes relativePath; this now
+				// matches it).
+				String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
 
 				if (isDir) {
 					fm.setDirectory(true);

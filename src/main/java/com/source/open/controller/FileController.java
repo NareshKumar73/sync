@@ -231,7 +231,8 @@ public class FileController {
 		for (MultipartFile file : parts) {
 			String originalFilename = file.getOriginalFilename();
 			if (originalFilename == null || originalFilename.contains("..") || originalFilename.contains("/")
-					|| originalFilename.contains("\\")) {
+					|| originalFilename.contains("\\") || originalFilename.contains("<")
+					|| originalFilename.contains(">") || originalFilename.contains("\"")) {
 				log.warn("Rejected upload with unsafe filename: {}", originalFilename);
 				failed.add(originalFilename);
 				continue;
@@ -267,19 +268,30 @@ public class FileController {
 			@RequestParam("uuid") String uuid,
 			HttpServletRequest request) {
 
+		if (uuid == null || uuid.isBlank() || uuid.contains("..") || uuid.contains("/") || uuid.contains("\\")) {
+			return ResponseEntity.badRequest().body("Invalid uuid");
+		}
+
 		try {
 			// Resolve target directory
 			Path targetDir = fs.getAppDir().resolve(relativePath).normalize();
 			if (!targetDir.startsWith(fs.getAppDir())) {
 				return ResponseEntity.badRequest().body("Invalid path");
 			}
-			if (filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
+			if (filename.contains("..") || filename.contains("/") || filename.contains("\\")
+					|| filename.contains("<") || filename.contains(">") || filename.contains("\"")) {
 				return ResponseEntity.badRequest().body("Invalid filename");
 			}
 			Files.createDirectories(targetDir);
 
-			// Use a dedicated temp directory for the chunks of this specific file
-			Path tempDir = targetDir.resolve(".temp_" + uuid);
+			// Stage chunks outside appDir, under data/uploads, so an in-flight upload's
+			// partial chunks are never indexed/exposed via /files/recursive to the UI
+			// or peer sync while the upload is incomplete.
+			Path uploadsDir = fs.getData().resolve("uploads");
+			Path tempDir = uploadsDir.resolve(uuid).normalize();
+			if (!tempDir.startsWith(uploadsDir)) {
+				return ResponseEntity.badRequest().body("Invalid uuid");
+			}
 			Files.createDirectories(tempDir);
 			Path chunkFile = tempDir.resolve(String.valueOf(chunkIndex));
 
@@ -296,26 +308,32 @@ public class FileController {
 			}
 
 			if (allChunksPresent) {
-				// Synchronize on the unique file UUID to prevent concurrent merges
-				synchronized (uuid.intern()) {
-					Path targetFile = targetDir.resolve(filename);
-					if (!Files.exists(targetFile) && Files.exists(tempDir)) {
-						try (OutputStream out = Files.newOutputStream(targetFile, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-							for (int i = 0; i < totalChunks; i++) {
-								Path cFile = tempDir.resolve(String.valueOf(i));
-								Files.copy(cFile, out);
+				try {
+					// Synchronize on the unique file UUID to prevent concurrent merges
+					synchronized (uuid.intern()) {
+						Path targetFile = targetDir.resolve(filename);
+						if (!Files.exists(targetFile) && Files.exists(tempDir)) {
+							try (OutputStream out = Files.newOutputStream(targetFile, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+								for (int i = 0; i < totalChunks; i++) {
+									Path cFile = tempDir.resolve(String.valueOf(i));
+									Files.copy(cFile, out);
+								}
 							}
+							// Clean up temp directory
+							try {
+								for (int i = 0; i < totalChunks; i++) {
+									Files.deleteIfExists(tempDir.resolve(String.valueOf(i)));
+								}
+								Files.deleteIfExists(tempDir);
+							} catch (Exception ignored) {}
 						}
-						// Clean up temp directory
-						try {
-							for (int i = 0; i < totalChunks; i++) {
-								Files.deleteIfExists(tempDir.resolve(String.valueOf(i)));
-							}
-							Files.deleteIfExists(tempDir);
-						} catch (Exception ignored) {}
 					}
+				} finally {
+					// The upload for this uuid is done one way or another once all chunks
+					// are in and a merge was attempted - release its reservation even if
+					// the merge above failed, instead of leaking it until restart.
+					storageService.releaseSpace(uuid);
 				}
-				storageService.releaseSpace(uuid);
 				log.info("Upload completed for file: {}", filename);
 				try {
 					long size = Files.size(targetDir.resolve(filename));

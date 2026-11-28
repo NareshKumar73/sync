@@ -97,4 +97,25 @@ class SyncServiceTest {
 
 		assertThat(Files.isDirectory(appDir.resolve("subdir"))).isTrue();
 	}
+
+	@Test
+	void resolveConflictRejectsBaseUrlNotMatchingARegisteredNode() {
+		FileService fs = mock(FileService.class);
+		when(fs.getAppDir()).thenReturn(appDir);
+		InstanceNodeRepository nodeRepository = mock(InstanceNodeRepository.class);
+		when(nodeRepository.findAll()).thenReturn(List.of()); // no registered peers
+		SyncService sync = new SyncService(fs, nodeRepository, mock(TransferHistoryRepository.class),
+				mock(SimpMessagingTemplate.class));
+
+		FileMeta remote = file("a.txt", 20, 1000);
+		FileMeta local = file("a.txt", 10, 1000);
+		sync.processRemoteFiles("http://peer", List.of(remote), Map.of("a.txt", local));
+		assertThat(sync.getConflicts()).containsKey("a.txt");
+
+		// Without this guard, resolveConflict would make the server issue an
+		// outbound request to whatever baseUrl the caller supplies (SSRF).
+		sync.resolveConflict("a.txt", "http://attacker.example.com:9999");
+
+		assertThat(sync.getConflicts()).containsKey("a.txt");
+	}
 }

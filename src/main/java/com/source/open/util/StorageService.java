@@ -58,6 +58,9 @@ public class StorageService {
     }
 
     public synchronized boolean reserveSpace(String uuid, long expectedTotalSize) {
+        if (expectedTotalSize < 0) {
+            return false;
+        }
         long currentUsed = getCurrentUsedSpace();
         long currentReserved = getReservedSpace();
         

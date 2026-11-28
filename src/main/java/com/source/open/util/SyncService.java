@@ -2,6 +2,7 @@ package com.source.open.util;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -296,9 +297,35 @@ public class SyncService {
 
     public void resolveConflict(String relativePath, String baseUrl) {
         FileMeta remote = syncConflicts.get(relativePath);
-        if (remote != null) {
-            downloadFile(baseUrl, remote);
-            syncConflicts.remove(relativePath);
+        if (remote == null) {
+            return;
+        }
+        if (!isRegisteredNode(baseUrl)) {
+            log.warn("Rejected sync resolve with unregistered baseUrl: {}", baseUrl);
+            return;
+        }
+        downloadFile(baseUrl, remote);
+        syncConflicts.remove(relativePath);
+    }
+
+    /**
+     * baseUrl is client-supplied; without this check a caller could make this
+     * server issue an outbound request to any URL and write the response to
+     * disk (SSRF). Only allow URLs matching an IP:port already registered as
+     * a peer node.
+     */
+    private boolean isRegisteredNode(String baseUrl) {
+        try {
+            URI uri = URI.create(baseUrl);
+            String host = uri.getHost();
+            int port = uri.getPort();
+            if (host == null || port == -1) {
+                return false;
+            }
+            return nodeRepository.findAll().stream()
+                    .anyMatch(n -> host.equals(n.getIpAddress()) && n.getPort() != null && port == n.getPort());
+        } catch (Exception e) {
+            return false;
         }
     }
 }
