@@ -9,7 +9,6 @@ import java.time.LocalDateTime;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import com.source.open.exception.ResourceNotFoundException;
 import com.source.open.payload.ApiMessage;
 import com.source.open.payload.InstanceNode;
 import com.source.open.util.NetworkUtil;
@@ -39,27 +38,6 @@ public class NetworkController {
 		factory.setConnectTimeout(2000);
 		factory.setReadTimeout(2000);
 		return RestClient.builder().requestFactory(factory).build();
-	}
-
-	@GetMapping("/ip")
-	public ResponseEntity<Map<String, String>> getLocalIP() {
-		String ip = nu.getLocalIpList()
-				.entrySet().stream()
-				.filter(Map.Entry::getValue)
-				.findFirst()
-				.orElseThrow(() -> new ResourceNotFoundException("Couldn't confirm any ip as active."))
-				.getKey();
-		return ResponseEntity.ok(Collections.singletonMap("ip", ip));
-	}
-
-	@GetMapping("/ip/list")
-	public ResponseEntity<Map<String,Boolean>> getLocalIPList() {
-		return ResponseEntity.ok(nu.getLocalIpList());
-	}
-
-	@GetMapping("/ip/refresh")
-	public ResponseEntity<Map<String,Boolean>> fetchLocalIp() {
-		return ResponseEntity.ok(nu.fetchLocalIpList());
 	}
 
 	@GetMapping("/ip/system")

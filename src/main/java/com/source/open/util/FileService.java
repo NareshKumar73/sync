@@ -1,6 +1,5 @@
 package com.source.open.util;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -46,9 +45,6 @@ public class FileService {
 	// FILE CODE - FILE META
 	private final LinkedHashMap<String, FileMeta> localFiles;
 
-	private final Comparator<FileMeta> modifiedDate = Comparator.comparingLong(FileMeta::getLastModifiedEpoch)
-			.reversed();
-
 	public FileService() throws IOException {
 
 		pwd = Path.of(System.getProperty("user.dir")).toAbsolutePath();
@@ -66,12 +62,6 @@ public class FileService {
 		if (!Files.exists(p))
 			p = Files.createDirectory(p);
 
-		return p;
-	}
-
-	public Path createFile(Path p) throws IOException {
-		if (!Files.exists(p))
-			p = Files.createFile(p);
 		return p;
 	}
 
@@ -157,7 +147,7 @@ public class FileService {
 					time = meta.lastModifiedTime().toMillis();
 					isDir = meta.isDirectory();
 				} catch (IOException e) {
-					e.printStackTrace();
+					log.warn("Failed to read attributes for {}", path, e);
 				}
 
 				FileMeta fm = new FileMeta();
@@ -229,7 +219,7 @@ public class FileService {
 					time = meta.lastModifiedTime().toMillis();
 					isDir = meta.isDirectory();
 				} catch (IOException e) {
-					e.printStackTrace();
+					log.warn("Failed to read attributes for {}", path, e);
 				}
 				FileMeta fm = new FileMeta();
 				fm.setName(name);
@@ -264,33 +254,6 @@ public class FileService {
 		return result;
 	}
 
-	public List<FileMeta> getLocalFilesList() {
-
-		if (localFiles.isEmpty())
-			return refreshFileList();
-
-		return localFiles.values().stream().sorted(modifiedDate).toList();
-	}
-
-	public byte[] getHashLength8(File f) {
-		byte[] hashBytes = getHash(f);
-		byte[] shortHash = new byte[8]; // 8 bytes = 64 bits
-
-		System.arraycopy(hashBytes, 0, shortHash, 0, shortHash.length);
-
-		return shortHash;
-	}
-
-	public byte[] getHash(File f) {
-		try {
-			return MessageDigest.getInstance("SHA3-256").digest(f.getName().getBytes(StandardCharsets.UTF_8));
-		} catch (Exception e) {
-			log.error(e);
-		}
-
-		return new byte[] {};
-	}
-
 	public byte[] getHashLength8(String name) {
 		byte[] hashBytes = getHash(name);
 		byte[] shortHash = new byte[8]; // 8 bytes = 64 bits
@@ -309,32 +272,5 @@ public class FileService {
 
 		return new byte[] {};
 	}
-
-	// public String getHash(File f) {
-	// try {
-	// if (this.digest == null)
-	// this.digest = MessageDigest.getInstance("SHA3-256");
-	//
-	// final byte[] hashbytes =
-	// digest.digest(f.getName().getBytes(StandardCharsets.UTF_8));
-	//
-	// return bytesToHex(hashbytes);
-	// } catch (Exception e) {
-	// log.error(e);
-	// }
-	// return "";
-	// }
-
-	// private String bytesToHex(byte[] hash) {
-	// StringBuilder hexString = new StringBuilder(2 * hash.length);
-	// for (int i = 0; i < hash.length; i++) {
-	// String hex = Integer.toHexString(0xff & hash[i]);
-	// if (hex.length() == 1) {
-	// hexString.append('0');
-	// }
-	// hexString.append(hex);
-	// }
-	// return hexString.toString();
-	// }
 
 }

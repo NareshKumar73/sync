@@ -2,8 +2,6 @@ package com.source.open.payload;
 
 import java.nio.file.Path;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonFormat.Shape;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.AllArgsConstructor;
@@ -35,6 +33,5 @@ public class FileMeta {
 	@JsonIgnore
 	private Path path;
 
-	@JsonFormat(shape = Shape.STRING)
 	private String fileType;
 }

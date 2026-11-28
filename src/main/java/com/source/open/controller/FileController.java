@@ -90,7 +90,7 @@ public class FileController {
 	public ResponseEntity<StreamingResponseBody> getZippedStream(FileRequest fileRequest, HttpServletRequest request,
 			HttpServletResponse response) throws FileNotFoundException {
 
-		System.out.println(fileRequest);
+		log.debug("Zip stream request: {}", fileRequest);
 
 		List<String> files = fileRequest.getFilecode();
 

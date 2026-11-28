@@ -7,4 +7,4 @@ COPY target/sync-0.1.0.jar app.jar
 
 EXPOSE 9005
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "app.jar"]

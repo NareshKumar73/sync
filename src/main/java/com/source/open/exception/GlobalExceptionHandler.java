@@ -5,7 +5,6 @@ import java.io.FileNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.source.open.payload.ApiMessage;
@@ -14,9 +13,8 @@ import tools.jackson.core.JacksonException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-	
+
 	@ExceptionHandler(ResourceNotFoundException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)	
 	public ResponseEntity<ApiMessage> resourceNotFoundExceptionHandler(ResourceNotFoundException ex) {
 
 		String message = ex.getMessage();
@@ -26,7 +24,6 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(FileNotFoundException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)	
 	public ResponseEntity<ApiMessage> fileNotFoundExceptionHandler(FileNotFoundException ex) {
 
 		ApiMessage response = new ApiMessage();
@@ -37,7 +34,6 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(JacksonException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)	
 	public ResponseEntity<ApiMessage> jsonProcessingExceptionHandler(JacksonException ex) {
 
 		String message = ex.getMessage();
