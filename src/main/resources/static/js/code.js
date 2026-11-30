@@ -242,31 +242,22 @@ async function filterFiles() {
         if (globalResults) globalResults.innerHTML = '<div class="text-center p-3"><div class="spinner-border spinner-border-sm text-primary"></div><small class="ms-2 text-secondary">Searching nodes...</small></div>';
         
         try {
-            const res = await fetch('/api/nodes');
-            const nodes = await res.json();
-            const activeNodes = nodes.filter(n => n.isWorking);
-            
-            if (activeNodes.length === 0) {
-                globalResults.innerHTML = '<div class="alert alert-secondary small py-2">No active network nodes found.</div>';
+            // The peer fan-out now happens server-side (GET /api/search/global)
+            // instead of the browser calling each peer directly.
+            const res = await fetch(`/api/search/global?query=${encodeURIComponent(filter)}`);
+            if (!res.ok) throw new Error('Global search failed');
+            const results = await res.json();
+
+            if (results.length === 0) {
+                globalResults.innerHTML = '<div class="alert alert-secondary small py-2">No matches found on remote nodes.</div>';
                 return;
             }
-            
-            const searchPromises = activeNodes.map(node => 
-                fetch(`http://${node.ipAddress}:${node.port}/files/recursive`)
-                    .then(r => r.json())
-                    .then(data => ({ node, files: data.files || [] }))
-                    .catch(e => ({ node, error: true }))
-            );
-            
-            const results = await Promise.all(searchPromises);
-            
+
             let globalHtml = '';
             let totalGlobalFound = 0;
-            
+
             results.forEach(result => {
-                if (result.error || !result.files) return;
-                
-                const matchedFiles = result.files.filter(f => f.name.toLowerCase().includes(filter));
+                const matchedFiles = result.files || [];
                 if (matchedFiles.length > 0) {
                     globalHtml += `<div class="mb-3 p-3 rounded-3" style="background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant);">
                         <div class="d-flex justify-content-between mb-2 border-bottom pb-2">
@@ -574,23 +565,11 @@ async function fetchMetrics() {
     }
 }
 
-// Network Nodes Management
-let nodesInterval = null;
-
+// Network Nodes Management - live updates come via the /topic/nodes STOMP
+// subscription in connectWebSocket() instead of polling.
 document.getElementById('networkModal').addEventListener('show.bs.modal', function () {
     loadNodes();
     loadConflicts();
-    nodesInterval = setInterval(() => {
-        loadNodes();
-        loadConflicts();
-    }, 5000);
-});
-
-document.getElementById('networkModal').addEventListener('hide.bs.modal', function () {
-    if (nodesInterval) {
-        clearInterval(nodesInterval);
-        nodesInterval = null;
-    }
 });
 
 async function loadNodes() {
@@ -676,6 +655,7 @@ async function triggerSync() {
         await fetch('/api/sync/trigger', { method: 'POST' });
         showToast('Sync completed successfully');
         loadNodes();
+        loadConflicts();
     } catch (e) {
         showToast('Sync failed');
     }
@@ -811,7 +791,8 @@ async function loadConflicts() {
             return;
         }
 
-        container.innerHTML = entries.map(([path, meta]) => {
+        container.innerHTML = entries.map(([path, conflict]) => {
+            const meta = conflict.remote;
             const displayDate = formatDateByTimezone(meta.lastModifiedEpoch || meta.lastModified);
             return `
                 <div class="d-flex justify-content-between align-items-center mb-2 p-2 rounded" style="background: rgba(255, 255, 255, 0.05);">
@@ -819,12 +800,25 @@ async function loadConflicts() {
                         <span class="d-block fw-bold text-light">${escapeHtml(meta.name)} <small class="text-secondary">(${escapeHtml(path)})</small></span>
                         <span class="text-muted">Remote Size: ${escapeHtml(meta.size)} | Remote Date: ${displayDate}</span>
                     </div>
-                    <button class="btn btn-sm btn-outline-warning" onclick="showToast('To resolve, delete local file and sync again.')">Resolve</button>
+                    <button class="btn btn-sm btn-outline-warning" onclick="resolveConflict('${encodeURIComponent(path)}', '${encodeURIComponent(conflict.baseUrl)}')">Resolve</button>
                 </div>
             `;
         }).join('');
     } catch (e) {
         console.error('Failed to load conflicts', e);
+    }
+}
+
+// Accepts the remote copy of a conflicting file, overwriting the local one.
+async function resolveConflict(relativePath, baseUrl) {
+    try {
+        const res = await fetch(`/api/sync/resolve?relativePath=${relativePath}&baseUrl=${baseUrl}`, { method: 'POST' });
+        if (!res.ok) throw new Error('Failed to resolve conflict');
+        showToast('Conflict resolved - remote copy downloaded.');
+        loadConflicts();
+    } catch (e) {
+        console.error('Failed to resolve conflict', e);
+        showToast('Failed to resolve conflict.');
     }
 }
 
@@ -1233,6 +1227,17 @@ function connectWebSocket() {
             }
             showToast('Files changed — refreshing...', 1200);
             setTimeout(() => window.location.reload(), 1200);
+        });
+        stompClient.subscribe('/topic/clipboard', function () {
+            if (document.getElementById('clipboardModal')?.classList.contains('show')) {
+                loadClipboards();
+            }
+        });
+        stompClient.subscribe('/topic/nodes', function () {
+            if (document.getElementById('networkModal')?.classList.contains('show')) {
+                loadNodes();
+                loadConflicts();
+            }
         });
     }, function(error) {
         console.error('STOMP error:', error);

@@ -3,8 +3,11 @@ package com.source.open.controller;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,11 +20,14 @@ import com.source.open.util.NetworkUtil;
 import com.source.open.util.TransferHistoryRepository;
 import com.source.open.payload.TransferHistory;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
 @CrossOrigin("*")
 @RequiredArgsConstructor
 @Controller
+@Validated
 public class PageController {
 
 	private final FileService fs;
@@ -76,9 +82,14 @@ public class PageController {
 	}
 
 	@GetMapping("/history")
-	public String transferHistory(Model model) {
-		List<TransferHistory> rawHistory = transferHistoryRepository.findAllByOrderByTimestampDesc();
-		
+	public String transferHistory(@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "50") @Min(1) @Max(500) int size, Model model) {
+		// Bounded instead of findAll() so this page doesn't load the whole
+		// transfer_history table into memory as it grows unbounded over time.
+		Page<TransferHistory> historyPage = transferHistoryRepository
+				.findAllByOrderByTimestampDesc(PageRequest.of(page, size));
+		List<TransferHistory> rawHistory = historyPage.getContent();
+
 		List<TransferHistory> historyList = new java.util.ArrayList<>();
 		for (TransferHistory th : rawHistory) {
 			boolean merged = false;
@@ -159,6 +170,10 @@ public class PageController {
 		model.addAttribute("totalDownloaded", formatSize(totalDownloaded));
 		model.addAttribute("totalTransfers", historyList.size());
 		model.addAttribute("uniqueIps", ipTransfers.size());
+		model.addAttribute("currentPage", page);
+		model.addAttribute("totalPages", historyPage.getTotalPages());
+		model.addAttribute("hasPrevious", historyPage.hasPrevious());
+		model.addAttribute("hasNext", historyPage.hasNext());
 
 		return "history";
 	}

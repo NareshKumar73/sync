@@ -25,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import com.source.open.payload.FileListJson;
 import com.source.open.payload.FileMeta;
 import com.source.open.payload.InstanceNode;
+import com.source.open.payload.SyncConflict;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -42,8 +43,10 @@ public class SyncService {
 
     private boolean isAutoSyncEnabled = false;
 
-    // A map to store conflicts: key is file relative path, value is remote FileMeta
-    private final ConcurrentHashMap<String, FileMeta> syncConflicts = new ConcurrentHashMap<>();
+    // A map to store conflicts: key is file relative path, value is the remote
+    // FileMeta plus which peer it came from (needed by the frontend to call
+    // resolveConflict without guessing a baseUrl).
+    private final ConcurrentHashMap<String, SyncConflict> syncConflicts = new ConcurrentHashMap<>();
 
     private static RestClient createRestClientWithTimeout() {
         org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
@@ -64,6 +67,7 @@ public class SyncService {
                 }
                 nodeRepository.save(node);
                 log.info("Node {}:{} changed status to {}", node.getIpAddress(), node.getPort(), isWorking ? "ONLINE" : "OFFLINE");
+                messagingTemplate.convertAndSend("/topic/nodes", "changed");
             }
         }
     }
@@ -137,6 +141,7 @@ public class SyncService {
                 }
             }
             messagingTemplate.convertAndSend("/topic/files", "changed");
+            messagingTemplate.convertAndSend("/topic/nodes", "changed");
         } finally {
             cleanTempDir();
         }
@@ -172,7 +177,7 @@ public class SyncService {
                 long timeDiff = remote.getLastModifiedEpoch() - local.getLastModifiedEpoch();
                 if (local.getSizeInBytes() != remote.getSizeInBytes() || timeDiff > 2000) {
                     // Conflict found. Do not overwrite. Add to conflicts.
-                    syncConflicts.put(relativePath, remote);
+                    syncConflicts.put(relativePath, new SyncConflict(remote, baseUrl));
                     log.info("Conflict found for file: {}. Ignoring remote file.", relativePath);
                 }
             }
@@ -291,20 +296,20 @@ public class SyncService {
         }
     }
 
-    public Map<String, FileMeta> getConflicts() {
+    public Map<String, SyncConflict> getConflicts() {
         return syncConflicts;
     }
 
     public void resolveConflict(String relativePath, String baseUrl) {
-        FileMeta remote = syncConflicts.get(relativePath);
-        if (remote == null) {
+        SyncConflict conflict = syncConflicts.get(relativePath);
+        if (conflict == null) {
             return;
         }
         if (!isRegisteredNode(baseUrl)) {
             log.warn("Rejected sync resolve with unregistered baseUrl: {}", baseUrl);
             return;
         }
-        downloadFile(baseUrl, remote);
+        downloadFile(baseUrl, conflict.remote());
         syncConflicts.remove(relativePath);
     }
 

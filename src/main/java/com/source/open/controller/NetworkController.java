@@ -1,9 +1,11 @@
 package com.source.open.controller;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 
 import org.springframework.http.ResponseEntity;
@@ -15,7 +17,10 @@ import com.source.open.payload.InstanceNode;
 import com.source.open.util.NetworkUtil;
 import com.source.open.util.InstanceNodeRepository;
 import com.source.open.util.SyncService;
+import com.source.open.payload.FileListJson;
 import com.source.open.payload.FileMeta;
+import com.source.open.payload.GlobalSearchResult;
+import com.source.open.payload.SyncConflict;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.http.HttpHeaders;
@@ -115,6 +120,41 @@ public class NetworkController {
 		return ResponseEntity.ok("pong");
 	}
 
+	// Fans out to every active peer server-side instead of in the browser -
+	// avoids future mixed-content/CORS issues if auth is ever added to peer
+	// calls, and keeps the per-node error handling in one place.
+	@GetMapping("/api/search/global")
+	public ResponseEntity<List<GlobalSearchResult>> globalSearch(@RequestParam String query) {
+		if (query == null || query.isBlank()) {
+			return ResponseEntity.ok(List.of());
+		}
+		String needle = query.toLowerCase();
+		List<GlobalSearchResult> results = new ArrayList<>();
+		for (InstanceNode node : nodeRepository.findAll()) {
+			if (!Boolean.TRUE.equals(node.getIsWorking())) {
+				continue;
+			}
+			try {
+				String baseUrl = "http://" + node.getIpAddress() + ":" + node.getPort();
+				FileListJson remote = restClient.get().uri(baseUrl + "/files/recursive").retrieve()
+						.body(FileListJson.class);
+				if (remote == null || remote.getFiles() == null) {
+					continue;
+				}
+				List<FileMeta> matches = remote.getFiles().stream()
+						.filter(f -> f.getName() != null && f.getName().toLowerCase().contains(needle))
+						.collect(Collectors.toList());
+				if (!matches.isEmpty()) {
+					results.add(new GlobalSearchResult(node, matches));
+				}
+			} catch (Exception e) {
+				// Peer unreachable or errored mid-search - skip it and keep going,
+				// same as the old client-side fan-out's per-node catch.
+			}
+		}
+		return ResponseEntity.ok(results);
+	}
+
 	@PostMapping("/api/sync/trigger")
 	public ResponseEntity<ApiMessage> triggerSync() {
 		syncService.triggerSync();
@@ -133,7 +173,7 @@ public class NetworkController {
 	}
 
 	@GetMapping("/api/sync/conflicts")
-	public ResponseEntity<Map<String, FileMeta>> getConflicts() {
+	public ResponseEntity<Map<String, SyncConflict>> getConflicts() {
 		return ResponseEntity.ok(syncService.getConflicts());
 	}
 

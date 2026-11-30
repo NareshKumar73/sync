@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="../static/bootstrap/bootstrap.css" th:href="@{/bootstrap/bootstrap.css}">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <link rel="stylesheet" href="../static/vendor/material-symbols/material-symbols-rounded.css" th:href="@{/vendor/material-symbols/material-symbols-rounded.css}" />
     <link rel="stylesheet" href="../static/css/design.css" th:href="@{/css/design.css}">
     <script>
         const savedTheme = localStorage.getItem('syncTheme') || 'light';
@@ -257,6 +257,20 @@
                     </div>
                 </div>
             </div>
+
+            <nav class="d-flex justify-content-between align-items-center mt-3" th:if="${historyList != null && !historyList.empty}" aria-label="Transfer history pages">
+                <a class="btn btn-surface btn-sm border d-inline-flex align-items-center gap-1"
+                   th:classappend="${!hasPrevious} ? 'disabled'"
+                   th:href="@{/history(page=${currentPage - 1})}">
+                    <span class="material-symbols-rounded" style="font-size:18px;">chevron_left</span> Previous
+                </a>
+                <span class="text-secondary small" th:text="'Page ' + (${currentPage} + 1) + ' of ' + ${totalPages}">Page 1 of 1</span>
+                <a class="btn btn-surface btn-sm border d-inline-flex align-items-center gap-1"
+                   th:classappend="${!hasNext} ? 'disabled'"
+                   th:href="@{/history(page=${currentPage + 1})}">
+                    Next <span class="material-symbols-rounded" style="font-size:18px;">chevron_right</span>
+                </a>
+            </nav>
         </div>
 
         <!-- Tomcat Network Traffic -->

@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="../static/bootstrap/bootstrap.css" th:href="@{/bootstrap/bootstrap.css}">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <link rel="stylesheet" href="../static/vendor/material-symbols/material-symbols-rounded.css" th:href="@{/vendor/material-symbols/material-symbols-rounded.css}" />
     <link rel="stylesheet" href="../static/css/design.css" th:href="@{/css/design.css}">
     <script>
         const savedTheme = localStorage.getItem('syncTheme') || 'light';
@@ -733,9 +733,9 @@
         const currentRelativePath = /*[[${pwd}]]*/ '';
     </script>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <script src="../static/vendor/qrcodejs/qrcode.min.js" th:src="@{/vendor/qrcodejs/qrcode.min.js}"></script>
+    <script src="../static/vendor/sockjs/sockjs.min.js" th:src="@{/vendor/sockjs/sockjs.min.js}"></script>
+    <script src="../static/vendor/stomp/stomp.min.js" th:src="@{/vendor/stomp/stomp.min.js}"></script>
     <script src="../static/bootstrap/bootstrap.bundle.js" th:src="@{/bootstrap/bootstrap.bundle.js}"></script>
     <script src="../static/js/code.js" th:src="@{/js/code.js}"></script>
 </body>

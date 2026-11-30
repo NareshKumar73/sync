@@ -13,6 +13,7 @@ The `data/` directory at the project root is runtime state (H2 database files, s
 Build/run (Maven wrapper, no local Maven install needed):
 ```
 ./mvnw clean package          # build the jar (target/sync-<version>.jar)
+./mvnw clean package -Pdocker # also build the Docker image (requires a running Docker daemon)
 ./mvnw spring-boot:run         # run the app from source
 ./mvnw test                    # run all tests
 ./mvnw test -Dtest=SyncApplicationTests#contextLoads   # run a single test method
@@ -21,7 +22,7 @@ There is currently only one test (`SyncApplicationTests`, a context-load smoke t
 
 The app listens on port `9005` (`application.yml`). The H2 database file, `shared` files directory, and logs all live under `${user.dir}/data`, created on first run by `FileService`.
 
-Docker: `Dockerfile` copies a pre-built `target/sync-<version>.jar` into an Alpine JRE 25 image and runs it on port 9005. The `pom.xml` `package` phase also shells out to `docker build` via `exec-maven-plugin`, so `./mvnw package` will attempt a Docker build as part of packaging (requires Docker available and the jar version in `Dockerfile`'s `COPY` line to match `pom.xml`'s `<version>` — keep these in sync when bumping the version).
+Docker: `Dockerfile` copies a pre-built `target/sync-<version>.jar` into an Alpine JRE 25 image and runs it on port 9005. The `exec-maven-plugin` docker-build step lives in the `docker` Maven profile, so a plain `./mvnw package` does *not* build a Docker image — run `./mvnw package -Pdocker` for that (requires Docker available and the jar version in `Dockerfile`'s `COPY` line to match `pom.xml`'s `<version>` — keep these in sync when bumping the version).
 
 Java 25 virtual threads are enabled (`spring.threads.virtual.enabled=true`) and native access is enabled via `--enable-native-access=ALL-UNNAMED` JVM args (set in both the Spring Boot Maven plugin and Surefire config) because OSHI's `oshi-core-ffm` module uses the Java 25 FFM API for system metrics.
 
@@ -84,7 +85,7 @@ Server-rendered Thymeleaf templates (`templates/index.html` — file browser, `t
 
 ## Gotchas
 
-- `Dockerfile`'s `COPY target/sync-<version>.jar app.jar` (currently `0.0.8`) is hardcoded to a specific version string and must be bumped manually whenever `pom.xml`'s `<version>` changes, or the Docker build step (which runs automatically during `mvn package`) will fail to find the jar.
+- `Dockerfile`'s `COPY target/sync-<version>.jar app.jar` (currently `0.1.0`) is hardcoded to a specific version string and must be bumped manually whenever `pom.xml`'s `<version>` changes, or the Docker build step (only run via `./mvnw package -Pdocker`, see Common commands) will fail to find the jar.
 - `app.storage.limit` and multipart size limits are in `application.properties`; multipart temp storage location is `${user.dir}/data/tmp` (also created explicitly in `Dockerfile`).
 - Lombok is used throughout (`@Data`, `@Getter`, `@RequiredArgsConstructor`, `@Log4j2`) — annotation processing must be enabled in the IDE for compilation to resolve.
 - Any new endpoint or sync path that turns a client- or peer-supplied string into a filesystem `Path` under `appDir` (or `data/temp`) must check `resolved.normalize().startsWith(fs.getAppDir())` (or reject `..`/path separators in a bare filename) before touching the filesystem — see the checks in `FileService.listDirectory`, `FileController`'s `/zip-folder` and `/upload*` endpoints, and `SyncService.downloadFile`/`processRemoteFiles` for the existing pattern. This boundary was previously missing in three places and has been fixed; don't reintroduce an unchecked `resolve()`.
