@@ -14,8 +14,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Base64.Encoder;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import org.springframework.http.MediaType;
@@ -42,8 +43,11 @@ public class FileService {
 
 	private final Encoder base64Encoder;
 
-	// FILE CODE - FILE META
-	private final LinkedHashMap<String, FileMeta> localFiles;
+	// FILE CODE - FILE META. ConcurrentHashMap, not LinkedHashMap - this is
+	// read/written by concurrent virtual request threads and the @Scheduled
+	// sync job; insertion order is irrelevant here since callers that need
+	// ordering (listDirectory/listDirectoryRecursive) sort a separate List.
+	private final Map<String, FileMeta> localFiles;
 
 	public FileService() throws IOException {
 
@@ -55,7 +59,7 @@ public class FileService {
 
 		base64Encoder = Base64.getUrlEncoder().withoutPadding();
 
-		localFiles = new LinkedHashMap<>();
+		localFiles = new ConcurrentHashMap<>();
 	}
 
 	public Path createFolder(Path p) throws IOException {
