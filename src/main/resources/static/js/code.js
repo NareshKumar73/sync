@@ -149,6 +149,7 @@ function renameItem(btn) {
         showToast('Invalid name');
         return;
     }
+    if (!confirm(`Rename "${oldName}" to "${newName}"?`)) return;
 
     // Keep it in the same parent folder; swap only the final path segment.
     const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/') + 1) : '';
