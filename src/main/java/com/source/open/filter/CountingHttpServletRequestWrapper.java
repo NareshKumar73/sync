@@ -12,17 +12,25 @@ import java.nio.charset.StandardCharsets;
 
 public class CountingHttpServletRequestWrapper extends HttpServletRequestWrapper {
 
-    private final CountingServletInputStream countingStream;
+    private CountingServletInputStream countingStream;
     private BufferedReader countingReader;
     private long readerBytesRead = 0;
 
-    public CountingHttpServletRequestWrapper(HttpServletRequest request) throws IOException {
+    public CountingHttpServletRequestWrapper(HttpServletRequest request) {
         super(request);
-        this.countingStream = new CountingServletInputStream(request.getInputStream());
     }
 
+    // Lazy, like getReader() below - calling getInputStream() eagerly in the
+    // constructor (for every request, regardless of whether anything ever
+    // reads the body) marks the underlying Tomcat request as stream-consumed
+    // before Spring's form-urlencoded POST body parsing gets a chance to run,
+    // silently emptying out e.g. FileController.getZippedStream()'s bound
+    // FileRequest.filecode.
     @Override
     public ServletInputStream getInputStream() throws IOException {
+        if (countingStream == null) {
+            countingStream = new CountingServletInputStream(super.getInputStream());
+        }
         return countingStream;
     }
 
@@ -53,7 +61,7 @@ public class CountingHttpServletRequestWrapper extends HttpServletRequestWrapper
     }
 
     public long getBytesRead() {
-        return countingStream.getBytesRead() + readerBytesRead;
+        return (countingStream != null ? countingStream.getBytesRead() : 0) + readerBytesRead;
     }
 
     private static class CountingServletInputStream extends ServletInputStream {
