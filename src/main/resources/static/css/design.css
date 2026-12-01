@@ -870,14 +870,8 @@ body {
 
 /* Action buttons on file items */
 .file-item .file-actions {
-    display: none;
+    display: flex;
     gap: 4px;
-}
-
-@media (min-width: 768px) {
-    .file-item .file-actions {
-        display: flex;
-    }
 }
 
 .file-action-btn {
@@ -917,6 +911,13 @@ body {
     }
     .file-name {
         font-size: 0.875rem;
+    }
+    .file-actions {
+        gap: 2px;
+    }
+    .file-action-btn {
+        width: 30px;
+        height: 30px;
     }
 }
 
