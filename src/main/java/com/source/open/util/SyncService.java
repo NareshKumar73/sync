@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.resilience.annotation.ConcurrencyLimit;
@@ -50,6 +51,14 @@ public class SyncService {
     @Autowired
     @Lazy
     private SyncService self;
+
+    // Separate, much longer read timeout than the shared `restClient` field's
+    // 2s (fine for a ping, too aggressive for streaming a large file over a
+    // momentarily slow LAN link) - used only for the actual file transfer in
+    // downloadFile().
+    @Autowired
+    @Qualifier("peerFileTransferRestClient")
+    private RestClient fileTransferRestClient;
 
     private boolean isAutoSyncEnabled = false;
 
@@ -172,12 +181,12 @@ public class SyncService {
         }
     }
 
-    private void downloadFile(String baseUrl, FileMeta remote) {
+    private boolean downloadFile(String baseUrl, FileMeta remote) {
         String downloadUrl = baseUrl + remote.getUrl();
         Path dest = fs.getAppDir().resolve(remote.getRelativePath()).normalize();
         if (!dest.startsWith(fs.getAppDir())) {
             log.warn("Rejected sync download with path outside shared folder: {}", remote.getRelativePath());
-            return;
+            return false;
         }
         Path tempDir = fs.getData().resolve("temp");
         Path tempFile = tempDir.resolve(remote.getRelativePath() + ".part");
@@ -197,19 +206,19 @@ public class SyncService {
             }
 
             final long startByte = existingLength;
-            var requestHeadersSpec = restClient.get().uri(downloadUrl);
+            var requestHeadersSpec = fileTransferRestClient.get().uri(downloadUrl);
             if (startByte > 0) {
                 requestHeadersSpec.header("Range", "bytes=" + startByte + "-");
             }
 
-            requestHeadersSpec.exchange((request, response) -> {
+            Boolean success = requestHeadersSpec.exchange((request, response) -> {
                 int status = response.getStatusCode().value();
                 if (status == 200 || status == 206) {
                     boolean append = (status == 206 && startByte > 0);
                     try (InputStream is = response.getBody();
-                         OutputStream os = Files.newOutputStream(tempFile, 
-                             StandardOpenOption.CREATE, 
-                             append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING, 
+                         OutputStream os = Files.newOutputStream(tempFile,
+                             StandardOpenOption.CREATE,
+                             append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING,
                              StandardOpenOption.WRITE)) {
                         is.transferTo(os);
                     }
@@ -230,12 +239,12 @@ public class SyncService {
 
                         log.info("Downloaded missing file: " + remote.getRelativePath());
 
-                        // Extract IP from baseUrl
-                        String ip = baseUrl.replace("http://", "").replace("https://", "").split(":")[0];
-                        transferHistoryService.logTransfer("SYNC_JOB", remote.getRelativePath(), ip, remote.getSizeInBytes());
+                        transferHistoryService.logTransfer("SYNC_JOB", remote.getRelativePath(), extractHost(baseUrl), remote.getSizeInBytes());
+                        return true;
                     } else {
-                        log.warn("Size mismatch for downloaded file {}: expected {} bytes, got {} bytes", 
+                        log.warn("Size mismatch for downloaded file {}: expected {} bytes, got {} bytes",
                             remote.getRelativePath(), remote.getSizeInBytes(), finalSize);
+                        return false;
                     }
                 } else {
                     log.error("Failed to download file " + remote.getRelativePath() + ", HTTP status: " + status);
@@ -244,11 +253,13 @@ public class SyncService {
                             Files.deleteIfExists(tempFile);
                         } catch (Exception ignored) {}
                     }
+                    return false;
                 }
-                return null;
             });
+            return Boolean.TRUE.equals(success);
         } catch (Exception e) {
             log.error("Failed to download file " + remote.getRelativePath(), e);
+            return false;
         }
     }
 
@@ -287,8 +298,27 @@ public class SyncService {
             log.warn("Rejected sync resolve with unregistered baseUrl: {}", baseUrl);
             return;
         }
-        downloadFile(baseUrl, conflict.remote());
-        syncConflicts.remove(relativePath);
+        // Only clear the conflict once the remote copy is actually down on disk -
+        // downloadFile() used to fail silently (network error, size mismatch,
+        // non-2xx status) while this still removed the conflict as if resolved,
+        // permanently losing track of it.
+        if (downloadFile(baseUrl, conflict.remote())) {
+            syncConflicts.remove(relativePath);
+        } else {
+            log.warn("Conflict resolve download failed for {}, leaving conflict in place", relativePath);
+        }
+    }
+
+    // URI.create(baseUrl).getHost() correctly handles an IPv6 literal host
+    // (e.g. "http://[::1]:9005") - a plain
+    // baseUrl.replace(...).split(":")[0] does not, since an IPv6 address
+    // itself contains colons.
+    private static String extractHost(String baseUrl) {
+        try {
+            return URI.create(baseUrl).getHost();
+        } catch (Exception e) {
+            return baseUrl;
+        }
     }
 
     /**

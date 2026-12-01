@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.source.open.payload.FileMeta;
+import com.source.open.payload.InstanceNode;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.client.RestClient;
@@ -116,6 +117,34 @@ class SyncServiceTest {
 		// Without this guard, resolveConflict would make the server issue an
 		// outbound request to whatever baseUrl the caller supplies (SSRF).
 		sync.resolveConflict("a.txt", "http://attacker.example.com:9999");
+
+		assertThat(sync.getConflicts()).containsKey("a.txt");
+	}
+
+	@Test
+	void resolveConflictLeavesConflictInPlaceWhenDownloadFails() {
+		FileService fs = mock(FileService.class);
+		when(fs.getAppDir()).thenReturn(appDir);
+		when(fs.getData()).thenReturn(appDir);
+		InstanceNode node = new InstanceNode();
+		node.setIpAddress("127.0.0.1");
+		node.setPort(9005);
+		InstanceNodeRepository nodeRepository = mock(InstanceNodeRepository.class);
+		when(nodeRepository.findAll()).thenReturn(List.of(node));
+		SyncService sync = new SyncService(fs, nodeRepository, mock(TransferHistoryService.class),
+				mock(SimpMessagingTemplate.class), mock(RestClient.class), mock(PeerFileListClient.class));
+
+		FileMeta remote = file("a.txt", 20, 1000);
+		FileMeta local = file("a.txt", 10, 1000);
+		sync.processRemoteFiles("http://127.0.0.1:9005", List.of(remote), Map.of("a.txt", local));
+		assertThat(sync.getConflicts()).containsKey("a.txt");
+
+		// The @Autowired fileTransferRestClient field is never set outside a
+		// Spring context, so the actual download attempt inside downloadFile()
+		// fails (NPE, caught internally and turned into a false return) -
+		// exercising exactly the "download failed" path resolveConflict() must
+		// not treat as resolved.
+		sync.resolveConflict("a.txt", "http://127.0.0.1:9005");
 
 		assertThat(sync.getConflicts()).containsKey("a.txt");
 	}
