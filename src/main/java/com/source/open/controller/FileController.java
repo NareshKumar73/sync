@@ -268,6 +268,11 @@ public class FileController {
 			return ResponseEntity.badRequest().body("Invalid uuid");
 		}
 
+		// Refresh this upload's reservation TTL - a reservation that stops
+		// seeing chunks (closed tab, dropped connection) is otherwise never
+		// released and leaks reserved storage quota until restart.
+		storageService.touch(uuid);
+
 		try {
 			// Resolve target directory
 			Path targetDir = fs.getAppDir().resolve(relativePath).normalize();

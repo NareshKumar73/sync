@@ -2,6 +2,7 @@ package com.source.open.util;
 
 import com.source.open.config.AppStorageProperties;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -15,8 +16,18 @@ import java.util.stream.Stream;
 @Service
 public class StorageService {
 
+    // A reservation that hasn't seen a chunk in this long is treated as
+    // abandoned (browser closed, tab crashed, network dropped mid-upload -
+    // none of which ever reach /api/storage/release) and evicted, instead of
+    // leaking reserved quota until the server restarts. Not static/final so
+    // tests can shrink it instead of waiting an hour for real eviction.
+    private final long reservationTtlMs;
+
+    private record Reservation(long bytes, long lastActivityAt) {
+    }
+
     private final FileService fileService;
-    private final ConcurrentHashMap<String, Long> activeUploads;
+    private final ConcurrentHashMap<String, Reservation> activeUploads;
     private final long maxLimit;
 
     // Walking the whole shared folder is expensive and this is polled every few
@@ -27,10 +38,19 @@ public class StorageService {
     private volatile long cachedUsedSpace;
     private volatile long cachedUsedSpaceAt;
 
+    // Explicitly @Autowired - with the package-private test constructor below
+    // also present, Spring can no longer infer which of the two to use for
+    // injection on its own.
+    @Autowired
     public StorageService(FileService fileService, AppStorageProperties storageProperties) {
+        this(fileService, storageProperties, 60L * 60 * 1000);
+    }
+
+    StorageService(FileService fileService, AppStorageProperties storageProperties, long reservationTtlMs) {
         this.fileService = fileService;
         this.activeUploads = new ConcurrentHashMap<>();
         this.maxLimit = storageProperties.limit().toBytes();
+        this.reservationTtlMs = reservationTtlMs;
     }
 
     public long getCurrentUsedSpace() {
@@ -59,7 +79,8 @@ public class StorageService {
     }
 
     public long getReservedSpace() {
-        return activeUploads.values().stream().mapToLong(Long::longValue).sum();
+        evictAbandonedReservations();
+        return activeUploads.values().stream().mapToLong(Reservation::bytes).sum();
     }
 
     public synchronized boolean reserveSpace(String uuid, long expectedTotalSize) {
@@ -68,17 +89,30 @@ public class StorageService {
         }
         long currentUsed = getCurrentUsedSpace();
         long currentReserved = getReservedSpace();
-        
+
         if (currentUsed + currentReserved + expectedTotalSize > maxLimit) {
             return false;
         }
-        
-        activeUploads.put(uuid, expectedTotalSize);
+
+        activeUploads.put(uuid, new Reservation(expectedTotalSize, System.currentTimeMillis()));
         return true;
     }
 
     public void releaseSpace(String uuid) {
         activeUploads.remove(uuid);
+    }
+
+    // Called once per chunk received for a given upload, so a reservation's
+    // TTL keeps extending as long as chunks keep arriving - a large but
+    // actively-progressing upload is never evicted mid-transfer, only one
+    // that's gone silent.
+    public void touch(String uuid) {
+        activeUploads.computeIfPresent(uuid, (id, r) -> new Reservation(r.bytes(), System.currentTimeMillis()));
+    }
+
+    private void evictAbandonedReservations() {
+        long cutoff = System.currentTimeMillis() - reservationTtlMs;
+        activeUploads.values().removeIf(r -> r.lastActivityAt() < cutoff);
     }
 
     public Map<String, Object> getStorageStatus() {
