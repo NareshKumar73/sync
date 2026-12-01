@@ -9,11 +9,11 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.text.CharacterIterator;
 import java.text.StringCharacterIterator;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Base64.Encoder;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Stream;
@@ -133,60 +133,16 @@ public class FileService {
 		try (Stream<Path> stream = Files.list(currentDir)) {
 
 			stream.forEach(path -> {
-
-				String name = path.getFileName().toString();
-
-				BasicFileAttributes meta;
-				try {
-					meta = Files.readAttributes(path, BasicFileAttributes.class);
-				} catch (IOException e) {
-					// Skip it rather than indexing a bogus zero-size placeholder - the file
-					// may have just been deleted/moved mid-listing.
-					log.warn("Skipping unreadable entry {}", path, e);
+				FileMeta fm = buildFileMeta(path);
+				if (fm == null) {
 					return;
 				}
-				long size = meta.size();
-				long time = meta.lastModifiedTime().toMillis();
-				boolean isDir = meta.isDirectory();
-
-				FileMeta fm = new FileMeta();
-				fm.setName(name);
-				fm.setRelativePath(appDir.relativize(path).toString().replace("\\", "/"));
-				fm.setLastModifiedEpoch(time);
-				fm.setLastModified(new Date(time).toString());
-				fm.setPath(path);
-
 				// Hash the full relative path, not just the filename - two files with the
 				// same name in different folders would otherwise collide on the same
 				// filecode (listDirectoryRecursive already hashes relativePath; this now
 				// matches it).
 				String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
-
-				if (isDir) {
-					fm.setDirectory(true);
-
-					fm.setFileType("");
-					// TODO Set Folder Zip Download URL
-					fm.setUrl("");
-					fm.setSize("-");
-				} else {
-					fm.setDirectory(false);
-
-					String downloadLink = "/download?filecode=" + urlSafeFilename;
-
-					fm.setCode(urlSafeFilename);
-					fm.setUrl(downloadLink);
-
-					fm.setSize(friendlyFileSize(size));
-					fm.setSizeInBytes(size);
-
-					MediaType mime = MediaTypeFactory.getMediaType(name).orElse(MediaType.APPLICATION_OCTET_STREAM);
-
-					fm.setFileType(mime.getSubtype());
-				}
-
 				localFiles.put(urlSafeFilename, fm);
-
 				result.add(fm);
 			});
 
@@ -207,39 +163,11 @@ public class FileService {
 		List<FileMeta> result = new ArrayList<>();
 		try (Stream<Path> stream = Files.walk(appDir)) {
 			stream.filter(p -> !p.equals(appDir)).forEach(path -> {
-				String name = path.getFileName().toString();
-				BasicFileAttributes meta;
-				try {
-					meta = Files.readAttributes(path, BasicFileAttributes.class);
-				} catch (IOException e) {
-					log.warn("Skipping unreadable entry {}", path, e);
+				FileMeta fm = buildFileMeta(path);
+				if (fm == null) {
 					return;
 				}
-				long size = meta.size();
-				long time = meta.lastModifiedTime().toMillis();
-				boolean isDir = meta.isDirectory();
-				FileMeta fm = new FileMeta();
-				fm.setName(name);
-				fm.setRelativePath(appDir.relativize(path).toString().replace("\\", "/"));
-				fm.setLastModifiedEpoch(time);
-				fm.setLastModified(new Date(time).toString());
-				fm.setPath(path);
 				String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
-				if (isDir) {
-					fm.setDirectory(true);
-					fm.setFileType("");
-					fm.setUrl("");
-					fm.setSize("-");
-				} else {
-					fm.setDirectory(false);
-					String downloadLink = "/download?filecode=" + urlSafeFilename;
-					fm.setCode(urlSafeFilename);
-					fm.setUrl(downloadLink);
-					fm.setSize(friendlyFileSize(size));
-					fm.setSizeInBytes(size);
-					MediaType mime = MediaTypeFactory.getMediaType(name).orElse(MediaType.APPLICATION_OCTET_STREAM);
-					fm.setFileType(mime.getSubtype());
-				}
 				localFiles.put(urlSafeFilename, fm);
 				result.add(fm);
 			});
@@ -249,6 +177,55 @@ public class FileService {
 		result.sort(
 				Comparator.comparing(FileMeta::isDirectory).reversed().thenComparing(FileMeta::getLastModifiedEpoch));
 		return result;
+	}
+
+	/**
+	 * Builds a FileMeta from a Path's current filesystem attributes, or returns
+	 * null if the entry can't be read (e.g. deleted/moved mid-listing) - shared
+	 * by listDirectory and listDirectoryRecursive, which previously duplicated
+	 * this whole block.
+	 */
+	private FileMeta buildFileMeta(Path path) {
+		String name = path.getFileName().toString();
+
+		BasicFileAttributes meta;
+		try {
+			meta = Files.readAttributes(path, BasicFileAttributes.class);
+		} catch (IOException e) {
+			log.warn("Skipping unreadable entry {}", path, e);
+			return null;
+		}
+		long size = meta.size();
+		long time = meta.lastModifiedTime().toMillis();
+		boolean isDir = meta.isDirectory();
+
+		FileMeta fm = new FileMeta();
+		fm.setName(name);
+		fm.setRelativePath(appDir.relativize(path).toString().replace("\\", "/"));
+		fm.setLastModifiedEpoch(time);
+		fm.setLastModified(Instant.ofEpochMilli(time).toString());
+		fm.setPath(path);
+
+		String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
+
+		if (isDir) {
+			fm.setDirectory(true);
+			fm.setFileType("");
+			// TODO Set Folder Zip Download URL
+			fm.setUrl("");
+			fm.setSize("-");
+		} else {
+			fm.setDirectory(false);
+			String downloadLink = "/download?filecode=" + urlSafeFilename;
+			fm.setCode(urlSafeFilename);
+			fm.setUrl(downloadLink);
+			fm.setSize(friendlyFileSize(size));
+			fm.setSizeInBytes(size);
+			MediaType mime = MediaTypeFactory.getMediaType(name).orElse(MediaType.APPLICATION_OCTET_STREAM);
+			fm.setFileType(mime.getSubtype());
+		}
+
+		return fm;
 	}
 
 	public byte[] getHashLength8(String name) {

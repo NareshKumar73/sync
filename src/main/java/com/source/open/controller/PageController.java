@@ -8,7 +8,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -24,7 +23,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
-@CrossOrigin("*")
 @RequiredArgsConstructor
 @Controller
 @Validated
@@ -179,10 +177,7 @@ public class PageController {
 	}
 
 	private String formatSize(long size) {
-		if (size <= 0) return "0 B";
-		if (size < 1024) return size + " B";
-		int z = (63 - Long.numberOfLeadingZeros(size)) / 10;
-		return String.format("%.1f %sB", (double)size / (1L << (z * 10)), " KMGTPE".charAt(z));
+		return com.source.open.util.ByteSizeFormatter.format(size);
 	}
 
 

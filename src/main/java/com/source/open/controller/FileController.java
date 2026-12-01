@@ -12,12 +12,9 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -33,7 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.resilience.annotation.ConcurrencyLimit;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -58,15 +55,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 
 @Log4j2
-@CrossOrigin("*")
 @RequiredArgsConstructor
 @RestController
 public class FileController {
 
 	private final FileService fs;
 	private final com.source.open.util.StorageService storageService;
-	private final com.source.open.util.TransferHistoryRepository transferHistoryRepo;
+	private final com.source.open.util.TransferHistoryService transferHistoryService;
 	private final SimpMessagingTemplate messagingTemplate;
+	private final com.source.open.util.ZipStreamService zipStreamService;
 
 	@GetMapping("/files")
 	public ResponseEntity<FileListJson> fileList() {
@@ -106,23 +103,7 @@ public class FileController {
 
 		LinkedHashMap<String, FileMeta> localFiles = fs.getLocalFiles();
 
-		StreamingResponseBody stream = client -> {
-
-			Set<String> usedEntryNames = new HashSet<>();
-
-			try (ZipOutputStream zipOut = new ZipOutputStream(client)) {
-				for (String filecode : files) {
-					FileMeta fm = localFiles.get(filecode);
-					if (fm == null || fm.isDirectory() || fm.getPath() == null || !Files.exists(fm.getPath())) {
-						continue;
-					}
-					zipOut.putNextEntry(new ZipEntry(uniqueZipEntryName(usedEntryNames, fm.getName())));
-					Files.copy(fm.getPath(), zipOut);
-				}
-			} catch (Exception e) {
-				log.error("Failed to build zip stream", e);
-			}
-		};
+		StreamingResponseBody stream = client -> zipStreamService.writeZip(client, files, localFiles);
 
 		String filename = "custom_" + LocalDateTime.now().format(ZIP_FILENAME_FORMAT) + ".zip";
 
@@ -139,6 +120,7 @@ public class FileController {
 	}
 
 	@GetMapping("/zip-folder")
+	@ConcurrencyLimit(4)
 	public void downloadFolderZip(@RequestParam String path, HttpServletResponse response) throws IOException {
 
 		Path folder = fs.getAppDir().resolve(path).normalize();
@@ -257,7 +239,7 @@ public class FileController {
 				try (InputStream in = file.getInputStream()) {
 					Files.copy(in, newFile, StandardCopyOption.REPLACE_EXISTING);
 				}
-				logTransfer("MANUAL_UPLOAD", originalFilename, request.getRemoteAddr(), file.getSize());
+				transferHistoryService.logTransfer("MANUAL_UPLOAD", originalFilename, request.getRemoteAddr(), file.getSize());
 				uploaded.add(originalFilename);
 			} catch (Exception e) {
 				log.error("Failed to upload file: {}", originalFilename, e);
@@ -352,7 +334,7 @@ public class FileController {
 				log.info("Upload completed for file: {}", filename);
 				try {
 					long size = Files.size(targetDir.resolve(filename));
-					logTransfer("MANUAL_UPLOAD", filename, request.getRemoteAddr(), size);
+					transferHistoryService.logTransfer("MANUAL_UPLOAD", filename, request.getRemoteAddr(), size);
 				} catch (Exception e) {}
 				broadcastFilesChanged();
 				return ResponseEntity.ok().body(Map.of("message", "Upload complete", "completed", true));
@@ -433,7 +415,7 @@ public class FileController {
 		MediaType mime = MediaTypeFactory.getMediaType(fm.getName()).orElse(MediaType.APPLICATION_OCTET_STREAM);
 		ContentDisposition contentDisposition = ContentDisposition.attachment().filename(fm.getName()).build();
 
-		logTransfer("MANUAL_DOWNLOAD", fm.getName(), request.getRequest().getRemoteAddr(), fm.getSizeInBytes());
+		transferHistoryService.logTransfer("MANUAL_DOWNLOAD", fm.getName(), request.getRequest().getRemoteAddr(), fm.getSizeInBytes());
 
 		return ResponseEntity.ok().eTag(eTag).lastModified(lastModified).contentType(mime)
 				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
@@ -485,7 +467,7 @@ public class FileController {
 		}
 
 		long bytesServed = regions.stream().mapToLong(ResourceRegion::getCount).sum();
-		logTransfer("MANUAL_DOWNLOAD", fm.getName(), request.getRemoteAddr(), bytesServed);
+		transferHistoryService.logTransfer("MANUAL_DOWNLOAD", fm.getName(), request.getRemoteAddr(), bytesServed);
 
 		return ResponseEntity.status(status).eTag(eTag).contentType(mime)
 				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
@@ -510,52 +492,8 @@ public class FileController {
 	// LocalDateTime.now().toString() which contains colons.
 	private static final DateTimeFormatter ZIP_FILENAME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
-	/**
-	 * Disambiguates zip entry names - two selected files from different folders
-	 * can share the same filename, which would otherwise abort the whole zip
-	 * with a ZipException: duplicate entry.
-	 */
-	private String uniqueZipEntryName(Set<String> usedNames, String name) {
-		String candidate = name;
-		int suffix = 1;
-		while (!usedNames.add(candidate)) {
-			int dot = name.lastIndexOf('.');
-			candidate = dot > 0 ? name.substring(0, dot) + " (" + suffix + ")" + name.substring(dot)
-					: name + " (" + suffix + ")";
-			suffix++;
-		}
-		return candidate;
-	}
-
 	private String generateETag(FileMeta fm) {
 		return "\"" + fm.getSizeInBytes() + "-" + fm.getLastModifiedEpoch() + "\"";
-	}
-
-	private void logTransfer(String type, String filename, String ipAddress, long size) {
-		try {
-			Optional<com.source.open.payload.TransferHistory> recentOpt = transferHistoryRepo.findFirstByIpAddressAndFilenameAndTypeOrderByTimestampDesc(ipAddress, filename, type);
-
-			if (recentOpt.isPresent()) {
-				com.source.open.payload.TransferHistory recent = recentOpt.get();
-				// If the transfer happened within the last 1 hour, accumulate size
-				if (recent.getTimestamp().isAfter(LocalDateTime.now().minusHours(1))) {
-					recent.setFileSize(recent.getFileSize() + size);
-					recent.setTimestamp(LocalDateTime.now());
-					transferHistoryRepo.save(recent);
-					return;
-				}
-			}
-
-			com.source.open.payload.TransferHistory th = new com.source.open.payload.TransferHistory();
-			th.setType(type);
-			th.setFilename(filename);
-			th.setIpAddress(ipAddress);
-			th.setFileSize(size);
-			th.setTimestamp(LocalDateTime.now());
-			transferHistoryRepo.save(th);
-		} catch (Exception e) {
-			log.error("Failed to log transfer history", e);
-		}
 	}
 
 }

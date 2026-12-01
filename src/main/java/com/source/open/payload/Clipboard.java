@@ -7,13 +7,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
+// Getter/Setter instead of @Data - see Chat.java for why.
 @Entity
 @Table(name = "clipboard_items")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 public class Clipboard {
     @Id

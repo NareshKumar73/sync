@@ -1,6 +1,5 @@
 package com.source.open.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -14,15 +13,15 @@ import jakarta.validation.constraints.Min;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/chat")
-@CrossOrigin("*")
 @Validated
+@RequiredArgsConstructor
 public class ChatController {
 
-    @Autowired
-    private ChatRepository chatRepository;
+    private final ChatRepository chatRepository;
 
     // Bounded instead of findAll() so chat history doesn't grow into an
     // unbounded query as the LAN's history accumulates over months. Default

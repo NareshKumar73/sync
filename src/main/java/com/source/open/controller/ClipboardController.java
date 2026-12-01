@@ -1,6 +1,5 @@
 package com.source.open.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -10,17 +9,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/clipboard")
-@CrossOrigin("*")
+@RequiredArgsConstructor
 public class ClipboardController {
 
-    @Autowired
-    private ClipboardRepository clipboardRepository;
+    private final ClipboardRepository clipboardRepository;
 
-    @Autowired
-    private SimpMessagingTemplate messagingTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @GetMapping
     public ResponseEntity<List<Clipboard>> getAllClipboards() {

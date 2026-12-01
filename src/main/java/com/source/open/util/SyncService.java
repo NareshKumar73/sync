@@ -16,8 +16,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.resilience.annotation.ConcurrencyLimit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -37,9 +39,17 @@ public class SyncService {
 
     private final FileService fs;
     private final InstanceNodeRepository nodeRepository;
-    private final com.source.open.util.TransferHistoryRepository transferHistoryRepo;
+    private final TransferHistoryService transferHistoryService;
     private final SimpMessagingTemplate messagingTemplate;
-    private final RestClient restClient = createRestClientWithTimeout();
+    private final RestClient restClient;
+    private final PeerFileListClient peerFileListClient;
+
+    // Self-reference through the Spring proxy, not "this" - needed so
+    // autoSync() calling triggerSync() still goes through the @ConcurrencyLimit
+    // advice below (AOP doesn't intercept same-instance self-invocation).
+    @Autowired
+    @Lazy
+    private SyncService self;
 
     private boolean isAutoSyncEnabled = false;
 
@@ -48,18 +58,11 @@ public class SyncService {
     // resolveConflict without guessing a baseUrl).
     private final ConcurrentHashMap<String, SyncConflict> syncConflicts = new ConcurrentHashMap<>();
 
-    private static RestClient createRestClientWithTimeout() {
-        org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(2000);
-        factory.setReadTimeout(2000);
-        return RestClient.builder().requestFactory(factory).build();
-    }
-
     @Scheduled(fixedDelay = 10, timeUnit = TimeUnit.SECONDS)
     public void monitorNodeStatuses() {
         List<InstanceNode> nodes = nodeRepository.findAll();
         for (InstanceNode node : nodes) {
-            boolean isWorking = testConnection(node.getIpAddress(), node.getPort());
+            boolean isWorking = PeerClient.isReachable(restClient, node.getIpAddress(), node.getPort());
             if (node.getIsWorking() == null || node.getIsWorking() != isWorking) {
                 node.setIsWorking(isWorking);
                 if (isWorking) {
@@ -72,25 +75,12 @@ public class SyncService {
         }
     }
 
-    private boolean testConnection(String ip, Integer port) {
-        try {
-            String url = "http://" + ip + ":" + port + "/api/ping";
-            ResponseEntity<String> response = restClient.get()
-                    .uri(url)
-                    .retrieve()
-                    .toEntity(String.class);
-            return response.getStatusCode().is2xxSuccessful();
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
     public void autoSync() {
         if (!isAutoSyncEnabled)
             return;
         log.info("Starting scheduled auto-sync...");
-        triggerSync();
+        self.triggerSync();
     }
 
     public void setAutoSync(boolean enabled) {
@@ -101,6 +91,7 @@ public class SyncService {
         return this.isAutoSyncEnabled;
     }
 
+    @ConcurrencyLimit(1)
     public void triggerSync() {
         try {
             List<InstanceNode> nodes = nodeRepository.findAll();
@@ -115,7 +106,7 @@ public class SyncService {
                     String baseUrl = "http://" + node.getIpAddress() + ":" + node.getPort();
 
                     // test connection
-                    if (!testConnection(node.getIpAddress(), node.getPort())) {
+                    if (!PeerClient.isReachable(restClient, node.getIpAddress(), node.getPort())) {
                         node.setIsWorking(false);
                         nodeRepository.save(node);
                         continue;
@@ -125,13 +116,10 @@ public class SyncService {
                     node.setLastActive(LocalDateTime.now());
                     nodeRepository.save(node);
 
-                    FileListJson remoteFiles = restClient.get()
-                            .uri(baseUrl + "/files/recursive")
-                            .retrieve()
-                            .body(FileListJson.class);
+                    FileListJson remoteFiles = peerFileListClient.fetchRecursiveFiles(baseUrl);
 
-                    if (remoteFiles != null && remoteFiles.getFiles() != null) {
-                        processRemoteFiles(baseUrl, remoteFiles.getFiles(), localFilesMap);
+                    if (remoteFiles != null && remoteFiles.files() != null) {
+                        processRemoteFiles(baseUrl, remoteFiles.files(), localFilesMap);
                     }
 
                 } catch (Exception e) {
@@ -241,20 +229,10 @@ public class SyncService {
                         }
 
                         log.info("Downloaded missing file: " + remote.getRelativePath());
-                        
-                        try {
-                            com.source.open.payload.TransferHistory th = new com.source.open.payload.TransferHistory();
-                            th.setType("SYNC_JOB");
-                            th.setFilename(remote.getRelativePath());
-                            // Extract IP from baseUrl
-                            String ip = baseUrl.replace("http://", "").replace("https://", "").split(":")[0];
-                            th.setIpAddress(ip);
-                            th.setFileSize(remote.getSizeInBytes());
-                            th.setTimestamp(LocalDateTime.now());
-                            transferHistoryRepo.save(th);
-                        } catch (Exception ex) {
-                            log.error("Failed to log sync transfer history", ex);
-                        }
+
+                        // Extract IP from baseUrl
+                        String ip = baseUrl.replace("http://", "").replace("https://", "").split(":")[0];
+                        transferHistoryService.logTransfer("SYNC_JOB", remote.getRelativePath(), ip, remote.getSizeInBytes());
                     } else {
                         log.warn("Size mismatch for downloaded file {}: expected {} bytes, got {} bytes", 
                             remote.getRelativePath(), remote.getSizeInBytes(), finalSize);

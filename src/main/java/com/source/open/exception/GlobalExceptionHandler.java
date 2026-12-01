@@ -38,9 +38,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(FileNotFoundException.class)
 	public ResponseEntity<ApiMessage> fileNotFoundExceptionHandler(FileNotFoundException ex) {
 
-		ApiMessage response = new ApiMessage();
-
-		response.setMessage(ex.getMessage());
+		ApiMessage response = new ApiMessage(ex.getMessage(), false);
 
 		return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
 	}

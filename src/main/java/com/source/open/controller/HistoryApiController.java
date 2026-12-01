@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin("*")
 @RequiredArgsConstructor
 public class HistoryApiController {
 

@@ -1,0 +1,102 @@
+package com.source.open.controller;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.source.open.payload.FileMeta;
+import com.source.open.util.FileService;
+import com.source.open.util.NetworkTrafficService;
+import com.source.open.util.StorageService;
+import com.source.open.util.TransferHistoryService;
+import com.source.open.util.ZipStreamService;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * HTTP-layer regression coverage for the path-traversal and Range fixes made
+ * earlier this session - a slice test exercises the real request dispatch
+ * (MockMvc), not just the underlying method, matching Backlog item 34.
+ */
+@WebMvcTest(FileController.class)
+class FileControllerWebMvcTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private FileService fs;
+
+	@MockitoBean
+	private StorageService storageService;
+
+	@MockitoBean
+	private TransferHistoryService transferHistoryService;
+
+	@MockitoBean
+	private SimpMessagingTemplate messagingTemplate;
+
+	@MockitoBean
+	private ZipStreamService zipStreamService;
+
+	// Pulled in transitively because TrafficTrackingFilter (a @Component
+	// Filter) is registered in every web slice context, not just this one.
+	@MockitoBean
+	private NetworkTrafficService networkTrafficService;
+
+	@Test
+	void renameRejectsBlankDestination() throws Exception {
+		mockMvc.perform(put("/files/rename").param("filecode", "abc").param("newRelativePath", ""))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void zipFolderRejectsANonDirectoryPath(@TempDir Path appDir) throws Exception {
+		Path file = Files.writeString(appDir.resolve("a.txt"), "hello");
+		when(fs.getAppDir()).thenReturn(appDir);
+
+		mockMvc.perform(get("/zip-folder").param("path", "a.txt")).andExpect(status().isBadRequest());
+
+		// sanity: the file really does exist as a plain file, not a directory
+		assertThat(Files.isRegularFile(file)).isTrue();
+	}
+
+	@Test
+	void malformedRangeHeaderReturns416(@TempDir Path appDir) throws Exception {
+		Path file = Files.writeString(appDir.resolve("a.txt"), "hello world");
+		LinkedHashMap<String, FileMeta> localFiles = new LinkedHashMap<>();
+		localFiles.put("code1",
+				FileMeta.builder().name("a.txt").path(file).sizeInBytes(Files.size(file)).lastModifiedEpoch(0)
+						.build());
+		when(fs.getLocalFiles()).thenReturn(localFiles);
+
+		mockMvc.perform(get("/download").param("filecode", "code1").header(HttpHeaders.RANGE, "bytes=abc"))
+				.andExpect(status().is(416));
+	}
+
+	@Test
+	void validRangeHeaderReturns206(@TempDir Path appDir) throws Exception {
+		Path file = Files.writeString(appDir.resolve("a.txt"), "hello world");
+		LinkedHashMap<String, FileMeta> localFiles = new LinkedHashMap<>();
+		localFiles.put("code1",
+				FileMeta.builder().name("a.txt").path(file).sizeInBytes(Files.size(file)).lastModifiedEpoch(0)
+						.build());
+		when(fs.getLocalFiles()).thenReturn(localFiles);
+
+		mockMvc.perform(get("/download").param("filecode", "code1").header(HttpHeaders.RANGE, "bytes=0-3"))
+				.andExpect(status().isPartialContent());
+	}
+}

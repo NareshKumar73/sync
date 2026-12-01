@@ -25,6 +25,21 @@ class FileServiceTest {
 	}
 
 	@Test
+	void moveRejectsDestinationEscapingAppDir(@TempDir Path workDir) throws IOException {
+		String originalUserDir = System.getProperty("user.dir");
+		System.setProperty("user.dir", workDir.toString());
+		try {
+			FileService fs = new FileService();
+			Path file = Files.writeString(fs.getAppDir().resolve("a.txt"), "a");
+
+			assertThatThrownBy(() -> fs.move(file, "../../outside-" + System.nanoTime() + ".txt"))
+					.isInstanceOf(IllegalArgumentException.class);
+		} finally {
+			System.setProperty("user.dir", originalUserDir);
+		}
+	}
+
+	@Test
 	void sameFilenameInDifferentFoldersGetsDifferentFilecodes(@TempDir Path workDir) throws IOException {
 		String originalUserDir = System.getProperty("user.dir");
 		System.setProperty("user.dir", workDir.toString());

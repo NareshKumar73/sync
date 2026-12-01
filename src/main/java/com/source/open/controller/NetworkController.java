@@ -21,6 +21,7 @@ import com.source.open.payload.FileListJson;
 import com.source.open.payload.FileMeta;
 import com.source.open.payload.GlobalSearchResult;
 import com.source.open.payload.SyncConflict;
+import com.source.open.util.PeerClient;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.http.HttpHeaders;
@@ -32,7 +33,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
-@CrossOrigin("*")
 @RequiredArgsConstructor
 @RestController
 @Validated
@@ -41,14 +41,7 @@ public class NetworkController {
 	private final NetworkUtil nu;
 	private final InstanceNodeRepository nodeRepository;
 	private final SyncService syncService;
-	private final RestClient restClient = createRestClientWithTimeout();
-
-	private static RestClient createRestClientWithTimeout() {
-		org.springframework.http.client.SimpleClientHttpRequestFactory factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-		factory.setConnectTimeout(2000);
-		factory.setReadTimeout(2000);
-		return RestClient.builder().requestFactory(factory).build();
-	}
+	private final RestClient restClient;
 
 	@GetMapping("/ip/system")
 	public ResponseEntity<Map<String, String>> getSystemIpMap() {
@@ -67,7 +60,7 @@ public class NetworkController {
 			return ResponseEntity.badRequest().body(new ApiMessage("Node already exists.", false));
 		}
 		
-		boolean isWorking = testConnection(node.getIpAddress(), node.getPort());
+		boolean isWorking = PeerClient.isReachable(restClient, node.getIpAddress(), node.getPort());
 		node.setIsWorking(isWorking);
 		if (isWorking) {
 			node.setLastActive(LocalDateTime.now());
@@ -85,7 +78,7 @@ public class NetworkController {
 
 	@PostMapping("/api/nodes/test")
 	public ResponseEntity<ApiMessage> testNode(@Valid @RequestBody InstanceNode node) {
-		boolean isWorking = testConnection(node.getIpAddress(), node.getPort());
+		boolean isWorking = PeerClient.isReachable(restClient, node.getIpAddress(), node.getPort());
 		if (node.getId() != null) {
 			nodeRepository.findById(node.getId()).ifPresent(existing -> {
 				existing.setIsWorking(isWorking);
@@ -99,19 +92,6 @@ public class NetworkController {
 			return ResponseEntity.ok(new ApiMessage("Connection successful.", true));
 		} else {
 			return ResponseEntity.ok(new ApiMessage("Connection failed.", false));
-		}
-	}
-
-	private boolean testConnection(String ip, Integer port) {
-		try {
-			String url = "http://" + ip + ":" + port + "/api/ping";
-			ResponseEntity<String> response = restClient.get()
-					.uri(url)
-					.retrieve()
-					.toEntity(String.class);
-			return response.getStatusCode().is2xxSuccessful();
-		} catch (Exception e) {
-			return false;
 		}
 	}
 
@@ -138,10 +118,10 @@ public class NetworkController {
 				String baseUrl = "http://" + node.getIpAddress() + ":" + node.getPort();
 				FileListJson remote = restClient.get().uri(baseUrl + "/files/recursive").retrieve()
 						.body(FileListJson.class);
-				if (remote == null || remote.getFiles() == null) {
+				if (remote == null || remote.files() == null) {
 					continue;
 				}
-				List<FileMeta> matches = remote.getFiles().stream()
+				List<FileMeta> matches = remote.files().stream()
 						.filter(f -> f.getName() != null && f.getName().toLowerCase().contains(needle))
 						.collect(Collectors.toList());
 				if (!matches.isEmpty()) {

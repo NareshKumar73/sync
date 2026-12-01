@@ -1,12 +1,17 @@
 package com.source.open.payload;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+// Getter/Setter instead of @Data - see Chat.java for why.
 @Entity
-@Data
+@Getter
+@Setter
+@NoArgsConstructor
 public class TransferHistory {
 
     @Id
@@ -29,9 +34,6 @@ public class TransferHistory {
     private LocalDateTime timestamp;
 
     public String getFormattedSize() {
-        if (fileSize == null) return "0 B";
-        if (fileSize < 1024) return fileSize + " B";
-        int z = (63 - Long.numberOfLeadingZeros(fileSize)) / 10;
-        return String.format("%.1f %sB", (double)fileSize / (1L << (z * 10)), " KMGTPE".charAt(z));
+        return com.source.open.util.ByteSizeFormatter.format(fileSize != null ? fileSize : 0);
     }
 }

@@ -1,7 +1,7 @@
 package com.source.open.util;
 
+import com.source.open.config.AppStorageProperties;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -17,9 +17,7 @@ public class StorageService {
 
     private final FileService fileService;
     private final ConcurrentHashMap<String, Long> activeUploads;
-
-    @Value("${app.storage.limit:26843545600}") // Default 25GB
-    private long maxLimit;
+    private final long maxLimit;
 
     // Walking the whole shared folder is expensive and this is polled every few
     // seconds by the dashboard, so cache the result briefly instead of tracking
@@ -29,9 +27,10 @@ public class StorageService {
     private volatile long cachedUsedSpace;
     private volatile long cachedUsedSpaceAt;
 
-    public StorageService(FileService fileService) {
+    public StorageService(FileService fileService, AppStorageProperties storageProperties) {
         this.fileService = fileService;
         this.activeUploads = new ConcurrentHashMap<>();
+        this.maxLimit = storageProperties.limit().toBytes();
     }
 
     public long getCurrentUsedSpace() {
@@ -42,8 +41,14 @@ public class StorageService {
         long size = 0;
         try (Stream<Path> stream = Files.walk(fileService.getAppDir())) {
             size = stream
-                .filter(p -> p.toFile().isFile())
-                .mapToLong(p -> p.toFile().length())
+                .filter(Files::isRegularFile)
+                .mapToLong(p -> {
+                    try {
+                        return Files.size(p);
+                    } catch (IOException e) {
+                        return 0L; // vanished mid-walk - same as the old File.length() behavior
+                    }
+                })
                 .sum();
         } catch (IOException e) {
             log.error("Failed to calculate folder size", e);

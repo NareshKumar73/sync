@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.source.open.payload.FileMeta;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -24,8 +25,8 @@ class SyncServiceTest {
 	private SyncService newSyncService() {
 		FileService fs = mock(FileService.class);
 		when(fs.getAppDir()).thenReturn(appDir);
-		return new SyncService(fs, mock(InstanceNodeRepository.class), mock(TransferHistoryRepository.class),
-				mock(SimpMessagingTemplate.class));
+		return new SyncService(fs, mock(InstanceNodeRepository.class), mock(TransferHistoryService.class),
+				mock(SimpMessagingTemplate.class), mock(RestClient.class), mock(PeerFileListClient.class));
 	}
 
 	private FileMeta file(String relativePath, long sizeInBytes, long lastModifiedEpoch) {
@@ -104,8 +105,8 @@ class SyncServiceTest {
 		when(fs.getAppDir()).thenReturn(appDir);
 		InstanceNodeRepository nodeRepository = mock(InstanceNodeRepository.class);
 		when(nodeRepository.findAll()).thenReturn(List.of()); // no registered peers
-		SyncService sync = new SyncService(fs, nodeRepository, mock(TransferHistoryRepository.class),
-				mock(SimpMessagingTemplate.class));
+		SyncService sync = new SyncService(fs, nodeRepository, mock(TransferHistoryService.class),
+				mock(SimpMessagingTemplate.class), mock(RestClient.class), mock(PeerFileListClient.class));
 
 		FileMeta remote = file("a.txt", 20, 1000);
 		FileMeta local = file("a.txt", 10, 1000);

@@ -2,17 +2,10 @@ package com.source.open.payload;
 
 import java.util.List;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+public record FileListJson(List<FileMeta> files, int totalElements) {
 
-@NoArgsConstructor
-@AllArgsConstructor
-@Data
-public class FileListJson {
-
-	private List<FileMeta> files;
-
-	private int totalElements;
+	public FileListJson(List<FileMeta> files) {
+		this(files, files.size());
+	}
 
 }

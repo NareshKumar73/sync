@@ -7,13 +7,18 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
+// Getter/Setter instead of @Data: Lombok's @Data-generated equals()/hashCode()
+// use every field, which breaks JPA entity identity semantics (an entity's
+// apparent equality/hash would change once its generated @Id is assigned).
 @Entity
 @Table(name = "chat_messages")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 public class Chat {
     @Id
