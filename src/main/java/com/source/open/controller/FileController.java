@@ -313,7 +313,20 @@ public class FileController {
 					// Synchronize on the unique file UUID to prevent concurrent merges
 					synchronized (uuid.intern()) {
 						Path targetFile = targetDir.resolve(filename);
-						if (!Files.exists(targetFile) && Files.exists(tempDir)) {
+						if (Files.exists(targetFile)) {
+							if (Files.exists(tempDir)) {
+								// A genuine pre-existing file, not a race with our own
+								// merge (which deletes tempDir once it's done) - this
+								// used to silently no-op here while still reporting
+								// "Upload complete" to the client.
+								return ResponseEntity.status(HttpStatus.CONFLICT)
+										.body(Map.of("message", "A file named \"" + filename + "\" already exists",
+												"completed", false));
+							}
+							// else: tempDir is already gone, meaning a concurrent duplicate
+							// final-chunk request already completed this same merge - fall
+							// through and report success, since the upload did complete.
+						} else if (Files.exists(tempDir)) {
 							try (OutputStream out = Files.newOutputStream(targetFile, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
 								for (int i = 0; i < totalChunks; i++) {
 									Path cFile = tempDir.resolve(String.valueOf(i));

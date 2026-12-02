@@ -452,7 +452,11 @@ async function startChunkedUpload() {
 // Returns true if the file uploaded successfully, false otherwise - the caller
 // uses this to report an accurate summary instead of always claiming success.
 async function uploadFile(file) {
-    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    // Math.ceil(0 / CHUNK_SIZE) is 0 for an empty file, which would make the
+    // chunk loop below run zero times - the server would never even hear
+    // about the upload. Math.max(1, ...) still sends exactly one (empty)
+    // chunk for a 0-byte file, going through the normal merge path.
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
     document.getElementById('uploadStatusText').innerText = `Uploading ${file.name}...`;
     
     const fileUuid = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -463,11 +467,11 @@ async function uploadFile(file) {
             const err = await reserveRes.json();
             document.getElementById('uploadStatusText').innerText = `Rejected: ${err.error} (${file.name})`;
             document.getElementById('uploadStatusText').classList.add('text-danger');
-            return; // Skip this file
+            return false; // Skip this file
         }
     } catch (e) {
         console.error("Storage reservation failed", e);
-        return;
+        return false;
     }
 
     for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
@@ -489,20 +493,26 @@ async function uploadFile(file) {
                 body: formData
             });
 
-            if (!response.ok) throw new Error('Chunk upload failed');
-            
+            if (!response.ok) {
+                // e.g. a 409 when a file with this name already exists - surface
+                // the server's actual message instead of a generic failure.
+                const body = await response.json().catch(() => null);
+                throw new Error(body && body.message ? body.message : 'Chunk upload failed');
+            }
+
             const progress = Math.round(((chunkIndex + 1) / totalChunks) * 100);
             document.getElementById('uploadProgressBar').style.width = `${progress}%`;
             document.getElementById('uploadPercentage').innerText = `${progress}%`;
 
         } catch (error) {
             console.error(error);
-            document.getElementById('uploadStatusText').innerText = `Failed to upload ${file.name}`;
+            document.getElementById('uploadStatusText').innerText = `Failed to upload ${file.name}: ${error.message}`;
             document.getElementById('uploadStatusText').classList.add('text-danger');
             fetch(`/api/storage/release?uuid=${fileUuid}`, { method: 'POST' });
-            return; // abort this file
+            return false; // abort this file
         }
     }
+    return true;
 }
 
 // System Metrics Fetcher

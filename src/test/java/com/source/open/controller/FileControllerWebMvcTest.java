@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -23,6 +24,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -98,5 +100,23 @@ class FileControllerWebMvcTest {
 
 		mockMvc.perform(get("/download").param("filecode", "code1").header(HttpHeaders.RANGE, "bytes=0-3"))
 				.andExpect(status().isPartialContent());
+	}
+
+	@Test
+	void uploadChunkRejectsWhenTargetFileAlreadyExists(@TempDir Path appDir) throws Exception {
+		Files.writeString(appDir.resolve("existing.txt"), "already here");
+		when(fs.getAppDir()).thenReturn(appDir);
+		when(fs.getData()).thenReturn(appDir);
+
+		MockMultipartFile chunk = new MockMultipartFile("file", "existing.txt", "text/plain", "new content".getBytes());
+
+		// Previously this silently no-op'd the merge while still reporting
+		// "Upload complete" (200) - the pre-existing file was left untouched
+		// but the client had no way to tell its upload didn't actually happen.
+		mockMvc.perform(multipart("/upload/chunk").file(chunk).param("filename", "existing.txt")
+				.param("relativePath", "").param("chunkIndex", "0").param("totalChunks", "1")
+				.param("uuid", "conflict-test-uuid")).andExpect(status().isConflict());
+
+		assertThat(Files.readString(appDir.resolve("existing.txt"))).isEqualTo("already here");
 	}
 }
