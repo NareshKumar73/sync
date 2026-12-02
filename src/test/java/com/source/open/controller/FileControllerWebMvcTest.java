@@ -13,12 +13,12 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.source.open.payload.FileMeta;
-import com.source.open.util.FileService;
-import com.source.open.util.NetworkTrafficService;
-import com.source.open.util.StorageService;
-import com.source.open.util.TransferHistoryService;
-import com.source.open.util.ZipStreamService;
+import com.source.open.dto.FileMeta;
+import com.source.open.service.FileService;
+import com.source.open.service.NetworkTrafficService;
+import com.source.open.service.StorageService;
+import com.source.open.service.TransferHistoryService;
+import com.source.open.service.ZipStreamService;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;

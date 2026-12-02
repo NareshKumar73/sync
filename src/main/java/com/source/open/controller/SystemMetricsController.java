@@ -1,7 +1,7 @@
 package com.source.open.controller;
 
-import com.source.open.util.StorageService;
-import com.source.open.util.SystemMetricsService;
+import com.source.open.service.StorageService;
+import com.source.open.service.SystemMetricsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

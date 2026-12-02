@@ -11,13 +11,13 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import com.source.open.payload.FileListJson;
-import com.source.open.payload.FileMeta;
-import com.source.open.payload.FileRequest;
-import com.source.open.util.FileService;
-import com.source.open.util.NetworkUtil;
-import com.source.open.util.TransferHistoryRepository;
-import com.source.open.payload.TransferHistory;
+import com.source.open.dto.FileListJson;
+import com.source.open.dto.FileMeta;
+import com.source.open.dto.FileRequest;
+import com.source.open.service.FileService;
+import com.source.open.service.NetworkUtil;
+import com.source.open.repository.TransferHistoryRepository;
+import com.source.open.entity.TransferHistory;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -33,7 +33,7 @@ public class PageController {
 	private final NetworkUtil nu;
 
 	private final TransferHistoryRepository transferHistoryRepository;
-	private final com.source.open.util.NetworkTrafficRepository networkTrafficRepository;
+	private final com.source.open.repository.NetworkTrafficRepository networkTrafficRepository;
 
 	@GetMapping({ "/", "/d" })
 	public String browse(@RequestParam(required = false) String path, Model model) {
@@ -148,7 +148,7 @@ public class PageController {
 			.map(e -> Map.of("filename", e.getKey() != null ? e.getKey() : "Unknown", "size", formatSize(e.getValue())))
 			.collect(java.util.stream.Collectors.toList());
 
-		List<com.source.open.payload.NetworkTraffic> networkTrafficList = networkTrafficRepository.findAll();
+		List<com.source.open.entity.NetworkTraffic> networkTrafficList = networkTrafficRepository.findAll();
 		List<Map<String, Object>> networkTrafficFormatted = networkTrafficList.stream().map(t -> {
 			Map<String, Object> map = new java.util.HashMap<>();
 			map.put("id", t.getId());

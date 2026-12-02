@@ -32,9 +32,9 @@ Spring Boot 4 renamed several starters; `pom.xml`'s `spring-boot-starter-webmvc`
 
 ### File model and "filecode" indirection
 
-`FileService` (`util/FileService.java`) is the core abstraction over the filesystem. Key points:
+`FileService` (`service/FileService.java`) is the core abstraction over the filesystem. Key points:
 - `appDir` = `data/shared` — the single root directory that is browsed, uploaded to, downloaded from, and synced.
-- Every file/directory is represented as a `FileMeta` (`payload/FileMeta.java`), keyed in an in-memory `LinkedHashMap<String, FileMeta> localFiles` by a **filecode**: a URL-safe Base64 encoding of the first 8 bytes of a SHA3-256 hash of the file's name (`listDirectory`) or relative path (`listDirectoryRecursive`).
+- Every file/directory is represented as a `FileMeta` (`dto/FileMeta.java`), keyed in an in-memory `LinkedHashMap<String, FileMeta> localFiles` by a **filecode**: a URL-safe Base64 encoding of the first 8 bytes of a SHA3-256 hash of the file's name (`listDirectory`) or relative path (`listDirectoryRecursive`).
 - Download/stream endpoints (`FileController`) never take raw file paths from the client — they resolve a `filecode` through `FileService.getLocalFiles()`. This is the access-control boundary: a client can only act on files the server has already indexed.
 - `listDirectory(relativePath)` lists one directory (used by the browser UI); `listDirectoryRecursive()` walks the whole `appDir` tree (used by node-to-node sync and `/files/recursive`). Both populate/refresh the shared `localFiles` map as a side effect, so listing and lookup are coupled — don't call these expecting pure reads.
 - `refreshFileList()` clears `localFiles` before relisting, effectively invalidating old filecodes.
@@ -77,7 +77,7 @@ Two independent, overlapping accounting mechanisms exist:
 
 ### Persistence
 
-JPA entities (`Chat`, `Clipboard`, `InstanceNode`, `NetworkTraffic`, `TransferHistory`) are plain `@Entity` classes under `payload/`, each with a matching `*Repository extends JpaRepository` under `util/` — there's no separate `repository`/`entity` package split in this codebase. Backing store is a file-based H2 database at `data/sync` (`spring.jpa.hibernate.ddl-auto=update`, so schema changes to entities apply automatically on next boot without migrations).
+JPA entities (`Chat`, `Clipboard`, `InstanceNode`, `NetworkTraffic`, `TransferHistory`) are plain `@Entity` classes under `entity/`, each with a matching `*Repository extends JpaRepository` under `repository/`. Non-entity DTOs/records (`ApiMessage`, `FileListJson`, `FileMeta`, `FileRequest`, `GlobalSearchResult`, `SyncConflict`) live under `dto/`. `@Service`/`@Component` business logic lives under `service/`; `util/` is now reserved for genuinely static, dependency-free helpers (`ByteSizeFormatter`, `PeerClient`) with no Spring annotation. Backing store is a file-based H2 database at `data/sync` (`spring.jpa.hibernate.ddl-auto=update`, so schema changes to entities apply automatically on next boot without migrations).
 
 ### Frontend
 

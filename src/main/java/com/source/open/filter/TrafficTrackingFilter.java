@@ -1,6 +1,6 @@
 package com.source.open.filter;
 
-import com.source.open.util.NetworkTrafficService;
+import com.source.open.service.NetworkTrafficService;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import jakarta.servlet.Filter;

@@ -43,10 +43,10 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import com.source.open.payload.FileListJson;
-import com.source.open.payload.FileMeta;
-import com.source.open.payload.FileRequest;
-import com.source.open.util.FileService;
+import com.source.open.dto.FileListJson;
+import com.source.open.dto.FileMeta;
+import com.source.open.dto.FileRequest;
+import com.source.open.service.FileService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -59,10 +59,10 @@ import lombok.extern.log4j.Log4j2;
 public class FileController {
 
 	private final FileService fs;
-	private final com.source.open.util.StorageService storageService;
-	private final com.source.open.util.TransferHistoryService transferHistoryService;
+	private final com.source.open.service.StorageService storageService;
+	private final com.source.open.service.TransferHistoryService transferHistoryService;
 	private final SimpMessagingTemplate messagingTemplate;
-	private final com.source.open.util.ZipStreamService zipStreamService;
+	private final com.source.open.service.ZipStreamService zipStreamService;
 
 	@GetMapping("/files")
 	public ResponseEntity<FileListJson> fileList() {

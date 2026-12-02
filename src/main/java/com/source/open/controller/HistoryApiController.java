@@ -2,8 +2,8 @@ package com.source.open.controller;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.source.open.util.TransferHistoryRepository;
-import com.source.open.util.NetworkTrafficService;
+import com.source.open.repository.TransferHistoryRepository;
+import com.source.open.service.NetworkTrafficService;
 import lombok.RequiredArgsConstructor;
 
 @RestController
