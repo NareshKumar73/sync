@@ -53,6 +53,18 @@ public class PageController {
 		return "index";
 	}
 
+	@GetMapping("/trash")
+	public String browseTrash(@RequestParam(required = false) String path, Model model) {
+
+		List<FileMeta> list = fs.listTrash(path);
+
+		model.addAttribute("trash", new FileListJson(list, list.size()));
+		model.addAttribute("pwd", path == null ? "" : path);
+		model.addAttribute("breadcrumbs", buildBreadcrumbs(path));
+
+		return "trash";
+	}
+
 	/**
 	 * One entry per path segment, each already carrying its own full cumulative
 	 * path - computed here instead of in the template, since

@@ -407,6 +407,75 @@ public class FileController {
 		return ResponseEntity.ok().build();
 	}
 
+	@GetMapping("/trash/preview")
+	public ResponseEntity<Resource> previewTrash(@RequestParam String trashcode) {
+		FileMeta fm = lookupTrashFile(trashcode);
+		if (fm.isDirectory())
+			return ResponseEntity.badRequest().build();
+
+		MediaType mime = MediaTypeFactory.getMediaType(fm.getName()).orElse(MediaType.APPLICATION_OCTET_STREAM);
+		// Inline, not attachment - this is for the preview modal, not a download.
+		ContentDisposition contentDisposition = ContentDisposition.inline().filename(fm.getName()).build();
+		return ResponseEntity.ok().contentType(mime)
+				.header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
+				.body(new FileSystemResource(fm.getPath()));
+	}
+
+	@PutMapping("/trash/restore")
+	public ResponseEntity<?> restoreFromTrash(@RequestParam String trashcode,
+			@RequestParam(defaultValue = "false") boolean flatten) {
+		FileMeta fm = lookupTrashFile(trashcode);
+		try {
+			fs.restoreFromTrash(fm.getPath(), flatten);
+		} catch (IOException e) {
+			log.error("Failed to restore {}", fm.getName(), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to restore");
+		}
+		fs.getTrashFiles().remove(trashcode);
+		fs.refreshFileList();
+		broadcastFilesChanged();
+		return ResponseEntity.ok().build();
+	}
+
+	@DeleteMapping("/trash")
+	public ResponseEntity<?> deleteFromTrashPermanently(@RequestParam String trashcode) {
+		FileMeta fm = lookupTrashFile(trashcode);
+		try {
+			fs.deleteFromTrash(fm.getPath());
+		} catch (IOException e) {
+			log.error("Failed to permanently delete {}", fm.getName(), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to delete");
+		}
+		fs.getTrashFiles().remove(trashcode);
+		return ResponseEntity.ok().build();
+	}
+
+	@DeleteMapping("/trash/empty")
+	public ResponseEntity<?> emptyTrash() {
+		try {
+			fs.emptyTrash();
+		} catch (IOException e) {
+			log.error("Failed to empty trash", e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to empty trash");
+		}
+		fs.getTrashFiles().clear();
+		return ResponseEntity.ok().build();
+	}
+
+	private FileMeta lookupTrashFile(String trashcode) {
+		if (trashcode == null || trashcode.isBlank())
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trashcode is required.");
+
+		FileMeta fm = fs.getTrashFiles().get(trashcode);
+		if (fm == null)
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trash item not found.");
+
+		if (fm.getPath() == null || !Files.exists(fm.getPath()))
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Physical file missing.");
+
+		return fm;
+	}
+
 	private void broadcastFilesChanged() {
 		messagingTemplate.convertAndSend("/topic/files", "changed");
 	}

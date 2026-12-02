@@ -381,44 +381,7 @@ function submitZipDownload() {
     document.getElementById('download-form').submit();
 }
 
-function openPreview(url, name, fileType) {
-    document.getElementById('previewTitle').innerText = name;
-    document.getElementById('previewDownloadBtn').href = url;
-    let body = document.getElementById('previewBody');
-    body.innerHTML = ''; // clear
-
-    fileType = (fileType || '').toLowerCase();
-    
-    if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(fileType)) {
-        let img = document.createElement('img');
-        img.src = url;
-        img.style.maxWidth = '100%';
-        img.style.maxHeight = '80vh';
-        img.style.objectFit = 'contain';
-        body.appendChild(img);
-    } else if (['mp4', 'webm', 'ogg'].includes(fileType)) {
-        let video = document.createElement('video');
-        video.src = url;
-        video.controls = true;
-        video.muted = true; // browsers block unmuted autoplay
-        video.autoplay = true;
-        video.style.maxWidth = '100%';
-        video.style.maxHeight = '80vh';
-        body.appendChild(video);
-    } else if (['pdf', 'txt', 'md', 'html', 'json'].includes(fileType)) {
-        let iframe = document.createElement('iframe');
-        iframe.src = url;
-        iframe.style.width = '100%';
-        iframe.style.height = '80vh';
-        iframe.style.border = 'none';
-        iframe.style.background = '#fff';
-        body.appendChild(iframe);
-    } else {
-        body.innerHTML = `<div class="p-5 text-center" style="color: var(--md-sys-color-on-surface-variant);"><span class="material-symbols-rounded d-block mb-3" style="font-size: 72px;">draft</span><p>Preview not available for .${fileType} files.</p></div>`;
-    }
-
-    new bootstrap.Modal(document.getElementById('previewModal')).show();
-}
+// openPreview/viewAsText moved to preview.js, shared with trash.html
 
 // Resumable Chunked Upload
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB chunks

@@ -49,6 +49,11 @@ public class FileService {
 	// ordering (listDirectory/listDirectoryRecursive) sort a separate List.
 	private final Map<String, FileMeta> localFiles;
 
+	// Same filecode indirection as localFiles, but a separate map/keyspace for
+	// trashed entries (listTrash) - trash items are looked up and acted on
+	// (restore/permanent delete) independently of the live file browser.
+	private final Map<String, FileMeta> trashFiles;
+
 	public FileService() throws IOException {
 
 		pwd = Path.of(System.getProperty("user.dir")).toAbsolutePath();
@@ -60,6 +65,7 @@ public class FileService {
 		base64Encoder = Base64.getUrlEncoder().withoutPadding();
 
 		localFiles = new ConcurrentHashMap<>();
+		trashFiles = new ConcurrentHashMap<>();
 	}
 
 	public Path createFolder(Path p) throws IOException {
@@ -84,6 +90,141 @@ public class FileService {
 		if (Files.exists(dest))
 			dest = dest.resolveSibling(dest.getFileName() + "." + System.currentTimeMillis());
 		Files.move(source, dest, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/**
+	 * Lists one directory of the trash (top-level entries only, same convention
+	 * as listDirectory) - relativePath is relative to the trash root, not appDir.
+	 * A trashed folder is listed as a single entry (its whole subtree moved as
+	 * one unit by moveToTrash); browsing into it recurses with the same path
+	 * param, matching listDirectory's folder-navigation convention.
+	 */
+	public List<FileMeta> listTrash(String relativePath) {
+		Path trashDir;
+		try {
+			trashDir = getTrashDir();
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+
+		Path currentDir = (relativePath == null || relativePath.isBlank()) ? trashDir
+				: trashDir.resolve(relativePath).normalize();
+
+		if (!currentDir.startsWith(trashDir))
+			throw new IllegalArgumentException("Invalid path");
+
+		List<FileMeta> result = new ArrayList<>();
+
+		try (Stream<Path> stream = Files.list(currentDir)) {
+			stream.forEach(path -> {
+				FileMeta fm = buildTrashMeta(path, trashDir);
+				if (fm == null)
+					return;
+				String code = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
+				fm.setCode(code);
+				if (!fm.isDirectory())
+					fm.setUrl("/trash/preview?trashcode=" + code);
+				trashFiles.put(code, fm);
+				result.add(fm);
+			});
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+
+		result.sort(
+				Comparator.comparing(FileMeta::isDirectory).reversed().thenComparing(FileMeta::getLastModifiedEpoch));
+
+		return result;
+	}
+
+	private FileMeta buildTrashMeta(Path path, Path trashDir) {
+		BasicFileAttributes meta;
+		try {
+			meta = Files.readAttributes(path, BasicFileAttributes.class);
+		} catch (IOException e) {
+			log.warn("Skipping unreadable trash entry {}", path, e);
+			return null;
+		}
+		long time = meta.lastModifiedTime().toMillis();
+		boolean isDir = meta.isDirectory();
+
+		FileMeta fm = new FileMeta();
+		fm.setName(path.getFileName().toString());
+		fm.setRelativePath(trashDir.relativize(path).toString().replace("\\", "/"));
+		fm.setLastModifiedEpoch(time);
+		fm.setLastModified(Instant.ofEpochMilli(time).toString());
+		fm.setPath(path);
+		fm.setDirectory(isDir);
+		// Trash entries aren't served via the main /download URL - listTrash
+		// fills in a /trash/preview URL for files once the trashcode is known.
+		fm.setUrl("");
+
+		String relativePath = fm.getRelativePath();
+		int slash = relativePath.lastIndexOf('/');
+		// Only items trashed directly from appDir's root have no parent folder
+		// to lose - anything nested can have had its original parent deleted
+		// separately (or deleted as part of a parent that was itself trashed).
+		fm.setOriginalFolderMissing(slash >= 0 && !Files.isDirectory(appDir.resolve(relativePath.substring(0, slash))));
+
+		if (isDir) {
+			fm.setFileType("");
+			fm.setSize("-");
+		} else {
+			long size = meta.size();
+			fm.setSize(friendlyFileSize(size));
+			fm.setSizeInBytes(size);
+			MediaType mime = MediaTypeFactory.getMediaType(fm.getName()).orElse(MediaType.APPLICATION_OCTET_STREAM);
+			fm.setFileType(mime.getSubtype());
+		}
+		return fm;
+	}
+
+	/**
+	 * Moves a trashed file/folder back under appDir. By default restores to the
+	 * same relative path it was trashed from, recreating any original parent
+	 * folders that no longer exist. If flatten is true (only meaningful when
+	 * the original parent is already gone - see FileMeta.originalFolderMissing),
+	 * it's placed directly under appDir's root by its bare name instead. Either
+	 * way, never overwrites a file that now legitimately exists at the
+	 * destination - like moveToTrash's own collision handling, renames with a
+	 * timestamp suffix instead.
+	 */
+	public void restoreFromTrash(Path source, boolean flatten) throws IOException {
+		Path trashDir = getTrashDir();
+		Path dest = flatten ? appDir.resolve(source.getFileName()) : appDir.resolve(trashDir.relativize(source));
+		Files.createDirectories(dest.getParent());
+		if (Files.exists(dest))
+			dest = dest.resolveSibling(dest.getFileName() + "." + System.currentTimeMillis());
+		Files.move(source, dest, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/**
+	 * Permanently deletes a file or whole folder tree from the trash. The walk
+	 * is fully materialized into a list before any delete happens, so the
+	 * directory stream is closed first - deleting while it's still open can
+	 * hang/fail on Windows.
+	 */
+	public void deleteFromTrash(Path target) throws IOException {
+		if (!Files.exists(target))
+			return;
+		List<Path> paths;
+		try (Stream<Path> walk = Files.walk(target)) {
+			paths = walk.sorted(Comparator.reverseOrder()).toList();
+		}
+		for (Path p : paths) {
+			Files.delete(p);
+		}
+	}
+
+	public void emptyTrash() throws IOException {
+		Path trashDir = getTrashDir();
+		List<Path> children;
+		try (Stream<Path> list = Files.list(trashDir)) {
+			children = list.toList();
+		}
+		for (Path child : children) {
+			deleteFromTrash(child);
+		}
 	}
 
 	/**

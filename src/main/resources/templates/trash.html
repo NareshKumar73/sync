@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+
+<head>
+    <title>SYNC - KING | Trash</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="../static/bootstrap/bootstrap.css" th:href="@{/bootstrap/bootstrap.css}">
+    <link rel="stylesheet" href="../static/vendor/material-symbols/material-symbols-rounded.css" th:href="@{/vendor/material-symbols/material-symbols-rounded.css}" />
+    <link rel="stylesheet" href="../static/css/design.css" th:href="@{/css/design.css}">
+    <script>
+        const savedTheme = localStorage.getItem('syncTheme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
+</head>
+
+<body class="custom-bg-active">
+    <!-- Top App Bar -->
+    <nav class="navbar navbar-expand-lg glass-nav sticky-top z-3">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2" th:href="@{/}">
+                <span class="material-symbols-rounded icon-filled">cloud_sync</span> SYNC-KING
+            </a>
+            <button class="navbar-toggler border-0 shadow-none p-1" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="material-symbols-rounded" style="font-size: 28px; color: var(--md-sys-color-on-surface-variant);">menu</span>
+            </button>
+            <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+                <div class="d-flex flex-wrap gap-2 gap-lg-3 align-items-center mt-3 mt-lg-0 justify-content-start justify-content-lg-end py-2 py-lg-0">
+                    <a class="btn btn-surface btn-sm" th:href="@{/}" title="Home">
+                        <span class="material-symbols-rounded">home</span> Home
+                    </a>
+                    <button class="btn btn-surface btn-sm border" onclick="emptyTrash()">
+                        <span class="material-symbols-rounded text-danger">delete_sweep</span> Empty Trash
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container my-4">
+        <!-- Breadcrumbs -->
+        <nav aria-label="breadcrumb" class="mb-4 surface-panel p-3 animate-fade-in">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a th:href="@{/trash}" class="text-decoration-none fw-medium text-primary">Trash</a></li>
+                <th:block th:if="${!breadcrumbs.isEmpty()}">
+                    <li th:each="crumb, iterStat : ${breadcrumbs}"
+                        class="breadcrumb-item fw-medium"
+                        th:classappend="${iterStat.last} ? 'active' : ''"
+                        aria-current="page">
+                        <a th:if="${!iterStat.last}" th:href="@{/trash(path=${crumb.path})}" th:text="${crumb.name}" class="text-decoration-none text-primary"></a>
+                        <span th:if="${iterStat.last}" th:text="${crumb.name}" class="fw-medium text-light"></span>
+                    </li>
+                </th:block>
+            </ol>
+        </nav>
+
+        <!-- Empty State -->
+        <div th:if="${trash.totalElements == 0}" class="text-center py-5 mt-5 animate-fade-in">
+            <span class="material-symbols-rounded" style="font-size: 72px; color: var(--md-sys-color-outline-variant);">delete_outline</span>
+            <h4 class="mt-3" style="color: var(--md-sys-color-on-surface); font-weight: 700;">Trash is empty</h4>
+            <p class="text-secondary">Deleted files and folders show up here before they're gone for good</p>
+        </div>
+
+        <!-- Trash List -->
+        <div th:unless="${trash.totalElements == 0}" class="animate-fade-in">
+            <div id="trash-list-container" class="stagger-children">
+                <div th:each="file : ${trash.files}" class="file-item animate-fade-in" th:data-date="${file.lastModifiedEpoch}" th:data-is-dir="${file.directory}">
+                    <div class="d-flex align-items-center">
+                        <div class="file-icon">
+                            <span th:if="${file.directory}" class="material-symbols-rounded icon-filled" style="color: var(--file-color-folder);">folder</span>
+                            <span th:unless="${file.directory}" class="material-symbols-rounded text-primary">description</span>
+                        </div>
+                        <div class="file-details">
+                            <a th:if="${file.directory}" th:href="@{/trash(path=${file.relativePath})}" class="file-name text-decoration-none" th:text="${file.name}">Folder</a>
+                            <span th:unless="${file.directory}" class="file-name" th:text="${file.name}">File</span>
+                            <div class="file-meta">
+                                <span th:if="${!file.directory}" th:text="${file.size}">2 MB</span>
+                                <span th:if="${!file.directory}">•</span>
+                                <span th:text="${file.lastModified}" class="file-date-display">Today</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="file-actions">
+                        <button th:if="${!file.directory}" type="button" class="file-action-btn"
+                                th:data-url="@{${file.url}}" th:data-name="${file.name}" th:data-type="${file.fileType}"
+                                onclick="openPreview(this.getAttribute('data-url'), this.getAttribute('data-name'), this.getAttribute('data-type'))" title="Preview" aria-label="Preview">
+                            <span class="material-symbols-rounded">visibility</span>
+                        </button>
+                        <button type="button" class="file-action-btn" th:data-trashcode="${file.code}" th:data-name="${file.name}"
+                                th:data-folder-missing="${file.originalFolderMissing}"
+                                onclick="restoreItem(this)" title="Restore" aria-label="Restore">
+                            <span class="material-symbols-rounded text-success">restore_from_trash</span>
+                        </button>
+                        <button type="button" class="file-action-btn" th:data-trashcode="${file.code}" th:data-name="${file.name}"
+                                onclick="deleteItemPermanently(this)" title="Delete Permanently" aria-label="Delete Permanently">
+                            <span class="material-symbols-rounded text-danger">delete_forever</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Modal -->
+    <div class="modal fade" id="previewModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content surface-modal overflow-hidden">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6 fw-semibold text-light" id="previewTitle">Preview</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0 d-flex justify-content-center align-items-center" id="previewBody" style="min-height: 60vh; background: var(--md-sys-color-surface-container-highest);">
+                    <!-- Content dynamically loaded -->
+                </div>
+                <div class="modal-footer py-3">
+                    <!-- download attribute: /trash/preview serves inline (for the preview above), so
+                         force a download here rather than just reopening the same inline view. -->
+                    <a href="#" id="previewDownloadBtn" download class="btn btn-premium btn-sm px-3"><span class="material-symbols-rounded">download</span> Download Original</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav d-md-none">
+        <a href="#" class="bottom-nav-item" th:href="@{/}">
+            <div class="nav-icon-wrap"><span class="material-symbols-rounded">folder</span></div>
+            <span class="nav-label">Files</span>
+        </a>
+        <a href="#" class="bottom-nav-item active" th:href="@{/trash}">
+            <div class="nav-icon-wrap"><span class="material-symbols-rounded icon-filled">delete</span></div>
+            <span class="nav-label">Trash</span>
+        </a>
+    </nav>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="../static/bootstrap/bootstrap.bundle.js" th:src="@{/bootstrap/bootstrap.bundle.js}"></script>
+    <script src="../static/js/preview.js" th:src="@{/js/preview.js}"></script>
+    <script>
+        function showToast(message, duration = 3000) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            toast.className = 'toast-m3';
+            toast.innerHTML = `<span class="material-symbols-rounded" style="font-size:20px;">info</span> ${message}`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(40px)';
+                toast.style.transition = 'all 300ms ease';
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        function restoreItem(btn) {
+            const name = btn.getAttribute('data-name');
+            const folderMissing = btn.getAttribute('data-folder-missing') === 'true';
+
+            if (!confirm(`Restore "${name}" back to its original location?`)) return;
+
+            let flatten = false;
+            if (folderMissing) {
+                flatten = confirm(`The folder "${name}" was originally in no longer exists.\n\nOK - restore directly into the main shared folder.\nCancel - recreate the original folder structure.`);
+            }
+
+            fetch(`/trash/restore?trashcode=${encodeURIComponent(btn.getAttribute('data-trashcode'))}&flatten=${flatten}`, { method: 'PUT' })
+                .then(res => {
+                    if (!res.ok) throw new Error('Restore failed');
+                    showToast(`Restored "${name}"`);
+                    setTimeout(() => location.reload(), 800);
+                })
+                .catch(() => showToast(`Failed to restore "${name}"`));
+        }
+
+        function deleteItemPermanently(btn) {
+            const name = btn.getAttribute('data-name');
+            if (!confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+            fetch(`/trash?trashcode=${encodeURIComponent(btn.getAttribute('data-trashcode'))}`, { method: 'DELETE' })
+                .then(res => {
+                    if (!res.ok) throw new Error('Delete failed');
+                    showToast(`Permanently deleted "${name}"`);
+                    setTimeout(() => location.reload(), 800);
+                })
+                .catch(() => showToast(`Failed to delete "${name}"`));
+        }
+
+        function emptyTrash() {
+            if (!confirm('Permanently delete everything in the trash? This cannot be undone.')) return;
+            fetch('/trash/empty', { method: 'DELETE' })
+                .then(res => {
+                    if (!res.ok) throw new Error('Empty trash failed');
+                    showToast('Trash emptied');
+                    setTimeout(() => location.reload(), 800);
+                })
+                .catch(() => showToast('Failed to empty trash'));
+        }
+
+        document.querySelectorAll('.file-date-display').forEach(el => {
+            const item = el.closest('.file-item');
+            const epoch = item && item.getAttribute('data-date');
+            if (epoch) el.textContent = new Date(Number(epoch)).toLocaleString();
+        });
+    </script>
+</body>
+
+</html>

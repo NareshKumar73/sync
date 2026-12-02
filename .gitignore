@@ -40,6 +40,8 @@ data/
 sync-resource/
 resource-for-sync-app/
 resource-for-sync-app-private/
+change.log
+improvement.md
 
 sync.log**
 mise.toml

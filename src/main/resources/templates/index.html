@@ -116,6 +116,10 @@
                         <span class="material-symbols-rounded">history</span> History
                     </a>
 
+                    <a class="btn btn-surface btn-sm" th:href="@{/trash}" title="Trash">
+                        <span class="material-symbols-rounded">delete</span> Trash
+                    </a>
+
                     <button class="btn btn-surface btn-sm d-none d-md-inline-flex" onclick="createFolderPrompt()">
                         <span class="material-symbols-rounded">create_new_folder</span> New Folder
                     </button>
@@ -737,6 +741,7 @@
     <script src="../static/vendor/sockjs/sockjs.min.js" th:src="@{/vendor/sockjs/sockjs.min.js}"></script>
     <script src="../static/vendor/stomp/stomp.min.js" th:src="@{/vendor/stomp/stomp.min.js}"></script>
     <script src="../static/bootstrap/bootstrap.bundle.js" th:src="@{/bootstrap/bootstrap.bundle.js}"></script>
+    <script src="../static/js/preview.js" th:src="@{/js/preview.js}"></script>
     <script src="../static/js/code.js" th:src="@{/js/code.js}"></script>
 </body>
 </html>

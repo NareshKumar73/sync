@@ -209,6 +209,35 @@ DOM, server — real); confirmed the page auto-reloads on its own broadcast
 when no modal is open, and confirmed it does *not* reload while a modal
 (tested with the upload modal) is open.
 
+## Trash browser (added)
+
+33. **Browse/restore/permanently-delete trash.** `GET /trash`, `PUT
+    /trash/restore`, `DELETE /trash`, `DELETE /trash/empty` + `trash.html`.
+    Restore defaults to the original relative path; if the original parent
+    folder no longer exists, the UI asks whether to recreate it or flatten
+    the item straight into the shared root (`flatten` param on
+    `/trash/restore`). Delete/restore/empty all confirm in the UI first.
+34. **Preview in trash + preview fixes.** `GET /trash/preview?trashcode=...`
+    streams a trashed file inline for the same preview modal the main
+    browser uses (`static/js/preview.js`, now shared between `index.html`
+    and `trash.html` instead of duplicated). Fixed: SVG wasn't previewing
+    as an image because Spring's `MediaTypeFactory` reports it as subtype
+    `svg+xml`, not `svg` - added. Added: audio preview (mp3/wav/flac/aac),
+    and a "View as Text" button for any extension not otherwise handled
+    (unknown extension, no extension, or any other text-ish format like
+    csv/log/xml/yml/py/js/...) that fetches the file and renders it as
+    plain text via `textContent` (never `innerHTML`, since file content is
+    untrusted).
+
+## Backlog - not started
+
+- **Edit a file as text, from the browser.** Requested, for later - not
+  implemented yet. Would need a write-side counterpart to `/trash/preview`'s
+  text path (an endpoint that overwrites a file's bytes from submitted
+  text) plus an editable `<textarea>`/edit mode in the preview modal's
+  "View as Text" path, with the usual appDir-containment check before any
+  write.
+
 ## No action needed, flagged only for awareness
 
 - `FileService.listDirectory`/`listDirectoryRecursive` return the whole

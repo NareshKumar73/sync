@@ -34,4 +34,10 @@ public class FileMeta {
 	private Path path;
 
 	private String fileType;
+
+	// Trash listings only: true when this item's original parent folder no
+	// longer exists under appDir (e.g. the parent was itself deleted after
+	// this item), so a restore needs to ask whether to recreate the folder
+	// or flatten into the shared root. Always false for the main file browser.
+	private boolean originalFolderMissing;
 }
