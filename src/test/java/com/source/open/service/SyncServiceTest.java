@@ -92,6 +92,29 @@ class SyncServiceTest {
 	}
 
 	@Test
+	void remoteFileOutsideSharedFolderIsNeitherDownloadedNorCreated() {
+		FileService fs = mock(FileService.class);
+		when(fs.getAppDir()).thenReturn(appDir);
+		// A real data dir lets a regressed guard get as far as createDirectories,
+		// so the assertions below would see the escape instead of an early NPE.
+		when(fs.getData()).thenReturn(appDir);
+		SyncService sync = new SyncService(fs, mock(InstanceNodeRepository.class), mock(TransferHistoryService.class),
+				mock(SimpMessagingTemplate.class), mock(RestClient.class), mock(PeerFileListClient.class));
+		long n = System.nanoTime();
+		List<FileMeta> evil = List.of(
+				file("../escaped-" + n + "/x.txt", 1, 0),
+				file("../" + appDir.getFileName() + "-evil-" + n + "/x.txt", 1, 0), // shares appDir's name as a prefix
+				file(appDir.resolveSibling("abs-escaped-" + n).resolve("x.txt").toString(), 1, 0));
+
+		sync.processRemoteFiles("http://peer", evil, Map.of());
+
+		for (FileMeta f : evil) {
+			assertThat(appDir.resolve(f.getRelativePath()).normalize().getParent()).as(f.getRelativePath()).doesNotExist();
+		}
+		assertThat(sync.getConflicts()).isEmpty();
+	}
+
+	@Test
 	void remoteDirectoryInsideSharedFolderIsCreated() {
 		SyncService sync = newSyncService();
 		FileMeta okDir = FileMeta.builder().relativePath("subdir").directory(true).build();

@@ -345,6 +345,33 @@ comment), CRLF/mixed/Latin-1 text, PNG disguised as `.dat`, binary with no
 extension, folder totals, checksums matching `Get-FileHash`, Details from
 list rows, the preview modal and trash, grid Delete.
 
+## Dialogs, toast escaping, path-safety tests (added)
+
+42. **In-app dialogs instead of `confirm()`/`prompt()`.** `static/js/dialog.js`
+    (`appDialog`/`confirmDialog`/`promptDialog`, Promise-based, one reusable
+    Bootstrap modal) replaces all 14 native dialogs on the files, trash and
+    history pages; every confirmation was kept. Rename validates inline and
+    pre-selects the name without its extension; destructive dialogs focus
+    Cancel; trash restore with a missing original folder is one dialog with
+    explicit choices. Stacks over an open modal (chat) via `design.css`
+    z-index rules. Grid cards also got the Rename button.
+43. **Toasts on `trash.html`/`history.html` rendered their message as HTML** -
+    a file name with markup would run in the "Restored ..." toast (possible
+    on Linux/Docker, where `<`/`>` are legal in file names). `showToast` now
+    appends the message as a text node.
+44. **Path-safety tests.** `FileControllerWebMvcTest` hadn't been able to
+    start since `ThumbnailService`/`MetadataService` were added to
+    `FileController` (missing `@MockitoBean`s), so none of its tests ran -
+    fixed. New coverage: every folder endpoint, `/zip-folder` (targets made to
+    exist, so only the containment check can reject them), chunked and plain
+    upload (target folder, filename, uuid), the shared root itself, and the
+    filecode/trashcode boundary (a real but unindexed file can't be acted on
+    by name), each asserting both the status and that nothing on disk
+    changed; `FileService.move`/`listDirectory`/`listTrash` and sync file
+    downloads for parent hops, absolute paths, and a sibling named
+    `shared-evil` (catches a `String.startsWith` regression). Checked by
+    temporarily weakening three guards: each one failed exactly its test.
+
 ## Backlog - not started
 
 - **Edit a file as text, from the browser.** Requested, for later - not

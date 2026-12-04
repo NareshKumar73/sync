@@ -3,6 +3,7 @@ package com.source.open.service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +35,43 @@ class FileServiceTest {
 
 			assertThatThrownBy(() -> fs.move(file, "../../outside-" + System.nanoTime() + ".txt"))
 					.isInstanceOf(IllegalArgumentException.class);
+		} finally {
+			System.setProperty("user.dir", originalUserDir);
+		}
+	}
+
+	@Test
+	void pathChecksRejectSiblingPrefixAndAbsolutePaths(@TempDir Path workDir) throws IOException {
+		String originalUserDir = System.getProperty("user.dir");
+		System.setProperty("user.dir", workDir.toString());
+		try {
+			FileService fs = new FileService();
+			Path file = Files.writeString(fs.getAppDir().resolve("a.txt"), "a");
+
+			// "shared-evil" starts with appDir's name as a string, so a String.startsWith
+			// check would wrongly accept it; Path.startsWith compares whole segments.
+			for (String p : List.of("../shared-evil/x.txt", workDir.resolve("abs-escaped.txt").toString())) {
+				assertThatThrownBy(() -> fs.move(file, p)).as("move %s", p).isInstanceOf(IllegalArgumentException.class);
+				assertThatThrownBy(() -> fs.listDirectory(p)).as("list %s", p).isInstanceOf(IllegalArgumentException.class);
+			}
+			assertThat(file).exists();
+			assertThat(fs.getData().resolve("shared-evil")).doesNotExist();
+			assertThat(workDir.resolve("abs-escaped.txt")).doesNotExist();
+		} finally {
+			System.setProperty("user.dir", originalUserDir);
+		}
+	}
+
+	@Test
+	void listTrashRejectsPathsOutsideTheTrash(@TempDir Path workDir) throws IOException {
+		String originalUserDir = System.getProperty("user.dir");
+		System.setProperty("user.dir", workDir.toString());
+		try {
+			FileService fs = new FileService();
+
+			for (String p : List.of("../shared", "../.trash-evil", "../../", workDir.toString())) {
+				assertThatThrownBy(() -> fs.listTrash(p)).as("listTrash %s", p).isInstanceOf(IllegalArgumentException.class);
+			}
 		} finally {
 			System.setProperty("user.dir", originalUserDir);
 		}

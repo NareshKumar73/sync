@@ -18,7 +18,7 @@ Build/run (Maven wrapper, no local Maven install needed):
 ./mvnw test                    # run all tests
 ./mvnw test -Dtest=SyncApplicationTests#contextLoads   # run a single test method
 ```
-There is currently only one test (`SyncApplicationTests`, a context-load smoke test), so `./mvnw test` is fast.
+Tests (~30, about a minute) live under `src/test`: a context-load smoke test, a `@WebMvcTest` slice for `FileController` (path-traversal, filecode boundary, Range), plain unit tests for `FileService`/`SyncService`/`StorageService`, and a `@DataJpaTest`. `src/test/resources/application.properties` points H2 at an in-memory DB so tests never touch `data/sync`; `FileService` tests swap `user.dir` to a `@TempDir`. When adding a constructor dependency to `FileController`, add a matching `@MockitoBean` to `FileControllerWebMvcTest` or its whole context fails to load.
 
 The app listens on port `9005` (`application.yml`). The H2 database file, `shared` files directory, and logs all live under `${user.dir}/data`, created on first run by `FileService`.
 
