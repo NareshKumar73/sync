@@ -150,7 +150,8 @@
             if (!container) return;
             const toast = document.createElement('div');
             toast.className = 'toast-m3';
-            toast.innerHTML = `<span class="material-symbols-rounded" style="font-size:20px;">info</span> ${message}`;
+            toast.innerHTML = `<span class="material-symbols-rounded" style="font-size:20px;">info</span> `;
+            toast.append(message); // text node: messages include file names, which must not be parsed as HTML
             container.appendChild(toast);
             setTimeout(() => {
                 toast.style.opacity = '0';

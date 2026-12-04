@@ -342,7 +342,8 @@
             if (!container) return;
             const toast = document.createElement('div');
             toast.className = 'toast-m3';
-            toast.innerHTML = `<span class="material-symbols-rounded" style="font-size:20px;">info</span> ${message}`;
+            toast.innerHTML = `<span class="material-symbols-rounded" style="font-size:20px;">info</span> `;
+            toast.append(message); // text node, so a message can never inject HTML
             container.appendChild(toast);
             setTimeout(() => {
                 toast.style.opacity = '0';
