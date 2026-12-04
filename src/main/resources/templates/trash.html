@@ -142,6 +142,7 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <script src="../static/bootstrap/bootstrap.bundle.js" th:src="@{/bootstrap/bootstrap.bundle.js}"></script>
+    <script src="../static/js/dialog.js" th:src="@{/js/dialog.js}"></script>
     <script src="../static/js/preview.js" th:src="@{/js/preview.js}"></script>
     <script>
         function showToast(message, duration = 3000) {
@@ -159,16 +160,19 @@
             }, duration);
         }
 
-        function restoreItem(btn) {
+        async function restoreItem(btn) {
             const name = btn.getAttribute('data-name');
             const folderMissing = btn.getAttribute('data-folder-missing') === 'true';
 
-            if (!confirm(`Restore "${name}" back to its original location?`)) return;
-
-            let flatten = false;
-            if (folderMissing) {
-                flatten = confirm(`The folder "${name}" was originally in no longer exists.\n\nOK - restore directly into the main shared folder.\nCancel - recreate the original folder structure.`);
-            }
+            const choice = folderMissing
+                ? await appDialog({
+                    title: 'Restore',
+                    message: `Restore "${name}"?\n\nThe folder it was originally in no longer exists.`,
+                    buttons: [{ label: 'Recreate original folders', value: 'recreate' }, { label: 'Restore to shared folder', value: 'flatten' }]
+                })
+                : (await confirmDialog({ title: 'Restore', message: `Restore "${name}" back to its original location?`, confirmText: 'Restore' }) ? 'recreate' : null);
+            if (!choice) return;
+            const flatten = choice === 'flatten';
 
             fetch(`/trash/restore?trashcode=${encodeURIComponent(btn.getAttribute('data-trashcode'))}&flatten=${flatten}`, { method: 'PUT' })
                 .then(res => {
@@ -179,9 +183,9 @@
                 .catch(() => showToast(`Failed to restore "${name}"`));
         }
 
-        function deleteItemPermanently(btn) {
+        async function deleteItemPermanently(btn) {
             const name = btn.getAttribute('data-name');
-            if (!confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+            if (!await confirmDialog({ title: 'Delete permanently', message: `Permanently delete "${name}"? This cannot be undone.`, confirmText: 'Delete', danger: true })) return;
             fetch(`/trash?trashcode=${encodeURIComponent(btn.getAttribute('data-trashcode'))}`, { method: 'DELETE' })
                 .then(res => {
                     if (!res.ok) throw new Error('Delete failed');
@@ -191,8 +195,8 @@
                 .catch(() => showToast(`Failed to delete "${name}"`));
         }
 
-        function emptyTrash() {
-            if (!confirm('Permanently delete everything in the trash? This cannot be undone.')) return;
+        async function emptyTrash() {
+            if (!await confirmDialog({ title: 'Empty trash', message: 'Permanently delete everything in the trash? This cannot be undone.', confirmText: 'Empty trash', danger: true })) return;
             fetch('/trash/empty', { method: 'DELETE' })
                 .then(res => {
                     if (!res.ok) throw new Error('Empty trash failed');

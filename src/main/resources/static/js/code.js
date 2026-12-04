@@ -213,14 +213,14 @@ function filterByType(type, event) {
 }
 
 // File/folder create, rename, delete
-function createFolderPrompt() {
-    const name = prompt('New folder name:');
+function invalidNameReason(name) {
+    if (!name) return 'Name cannot be empty';
+    if (/[\/\\<>"]/.test(name) || name.includes('..')) return 'Name cannot contain / \\ < > " or ..';
+}
+
+async function createFolderPrompt() {
+    const name = await promptDialog({ title: 'New folder', placeholder: 'Folder name', confirmText: 'Create', validate: invalidNameReason });
     if (!name) return;
-    if (name.includes('/') || name.includes('\\') || name.includes('..')
-            || name.includes('<') || name.includes('>') || name.includes('"')) {
-        showToast('Invalid folder name');
-        return;
-    }
     const currentPath = new URLSearchParams(window.location.search).get('path') || '';
     const relativePath = currentPath ? `${currentPath}/${name}` : name;
 
@@ -233,10 +233,10 @@ function createFolderPrompt() {
         .catch(() => showToast(`Failed to create folder "${escapeHtml(name)}"`));
 }
 
-function deleteItem(btn) {
+async function deleteItem(btn) {
     const isDir = btn.closest('.file-item, .grid-card').getAttribute('data-is-dir') === 'true';
     const name = btn.getAttribute('data-name');
-    if (!confirm(`Delete "${name}"? It will be moved to trash.`)) return;
+    if (!await confirmDialog({ title: `Delete ${isDir ? 'folder' : 'file'}`, message: `Delete "${name}"? It will be moved to trash.`, confirmText: 'Delete', danger: true })) return;
 
     const url = isDir
         ? `/folder?path=${encodeURIComponent(btn.getAttribute('data-path'))}`
@@ -251,18 +251,17 @@ function deleteItem(btn) {
         .catch(() => showToast(`Failed to delete "${escapeHtml(name)}"`));
 }
 
-function renameItem(btn) {
+async function renameItem(btn) {
     const isDir = btn.closest('.file-item, .grid-card').getAttribute('data-is-dir') === 'true';
     const oldName = btn.getAttribute('data-name');
     const oldPath = btn.getAttribute('data-path');
-    const newName = prompt(`Rename "${oldName}" to:`, oldName);
+    const dot = oldName.lastIndexOf('.');
+    const newName = await promptDialog({
+        title: `Rename ${isDir ? 'folder' : 'file'}`, value: oldName, confirmText: 'Rename', validate: invalidNameReason,
+        selectEnd: !isDir && dot > 0 ? dot : undefined // pre-select the name but not the extension
+    });
     if (!newName || newName === oldName) return;
-    if (newName.includes('/') || newName.includes('\\') || newName.includes('..')
-            || newName.includes('<') || newName.includes('>') || newName.includes('"')) {
-        showToast('Invalid name');
-        return;
-    }
-    if (!confirm(`Rename "${oldName}" to "${newName}"?`)) return;
+    if (!await confirmDialog({ title: 'Confirm rename', message: `Rename "${oldName}" to "${newName}"?`, confirmText: 'Rename' })) return;
 
     // Keep it in the same parent folder; swap only the final path segment.
     const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/') + 1) : '';
@@ -1451,7 +1450,7 @@ async function deleteChat(id) {
 }
 
 async function clearAllChats() {
-    if (!confirm('Are you sure you want to clear all chat history?')) return;
+    if (!await confirmDialog({ title: 'Clear chat history', message: 'Are you sure you want to clear all chat history?', confirmText: 'Clear', danger: true })) return;
     try {
         const res = await fetch('/api/chat', { method: 'DELETE' });
         if (!res.ok) throw new Error('Clear failed');
@@ -1538,7 +1537,7 @@ async function deleteClipboard(id) {
 }
 
 async function clearAllClipboards() {
-    if (!confirm('Are you sure you want to clear all clipboard history?')) return;
+    if (!await confirmDialog({ title: 'Clear clipboard history', message: 'Are you sure you want to clear all clipboard history?', confirmText: 'Clear', danger: true })) return;
     try {
         const res = await fetch('/api/clipboard', { method: 'DELETE' });
         if (!res.ok) throw new Error('Clear failed');

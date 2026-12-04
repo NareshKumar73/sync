@@ -301,6 +301,11 @@
                                 </button>
                                 <button type="button" class="file-action-btn"
                                         th:data-filecode="${file.code}" th:data-path="${file.relativePath}" th:data-name="${file.name}"
+                                        onclick="renameItem(this)" title="Rename" aria-label="Rename">
+                                    <span class="material-symbols-rounded">drive_file_rename_outline</span>
+                                </button>
+                                <button type="button" class="file-action-btn"
+                                        th:data-filecode="${file.code}" th:data-path="${file.relativePath}" th:data-name="${file.name}"
                                         onclick="deleteItem(this)" title="Delete" aria-label="Delete">
                                     <span class="material-symbols-rounded text-danger">delete</span>
                                 </button>
@@ -790,6 +795,7 @@
     <script src="../static/vendor/sockjs/sockjs.min.js" th:src="@{/vendor/sockjs/sockjs.min.js}"></script>
     <script src="../static/vendor/stomp/stomp.min.js" th:src="@{/vendor/stomp/stomp.min.js}"></script>
     <script src="../static/bootstrap/bootstrap.bundle.js" th:src="@{/bootstrap/bootstrap.bundle.js}"></script>
+    <script src="../static/js/dialog.js" th:src="@{/js/dialog.js}"></script>
     <script src="../static/js/preview.js" th:src="@{/js/preview.js}"></script>
     <script src="../static/js/code.js" th:src="@{/js/code.js}"></script>
 </body>

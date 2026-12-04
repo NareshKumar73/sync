@@ -690,6 +690,10 @@ body {
 /* ===================================================================
    14. MODALS (M3 Dialogs / Bottom Sheets)
    =================================================================== */
+/* Confirm/prompt dialog (dialog.js) can open over another modal, so it and its backdrop stack above. */
+#appDialog { z-index: 1065; }
+.modal-backdrop ~ .modal-backdrop { z-index: 1060; }
+
 .modal-content.surface-modal {
     background: var(--md-sys-color-surface-container-high);
     border: none;
