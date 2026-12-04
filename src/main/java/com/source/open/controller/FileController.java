@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -43,6 +45,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import com.source.open.dto.BulkFileRequest;
 import com.source.open.dto.FileListJson;
 import com.source.open.dto.FileMeta;
 import com.source.open.dto.FileRequest;
@@ -205,6 +208,8 @@ public class FileController {
 			fs.move(dir, newRelativePath);
 		} catch (IllegalArgumentException e) {
 			return ResponseEntity.badRequest().body(e.getMessage());
+		} catch (FileAlreadyExistsException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT).body("Something with that name already exists");
 		} catch (IOException e) {
 			log.error("Failed to rename folder {}", path, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to rename folder");
@@ -400,6 +405,8 @@ public class FileController {
 			fs.move(path, newRelativePath);
 		} catch (IllegalArgumentException e) {
 			return ResponseEntity.badRequest().body(e.getMessage());
+		} catch (FileAlreadyExistsException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT).body("Something with that name already exists");
 		} catch (IOException e) {
 			log.error("Failed to rename {}", fm.getName(), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to rename");
@@ -407,6 +414,73 @@ public class FileController {
 		fs.getLocalFiles().remove(filecode);
 		broadcastFilesChanged();
 		return ResponseEntity.ok().build();
+	}
+
+	/** Moves every selected file/folder to the trash in one request. */
+	@PostMapping("/files/bulk-delete")
+	public ResponseEntity<Map<String, Object>> bulkDelete(@RequestBody BulkFileRequest req) {
+		return applyToEach(req.filecodes(), path -> fs.moveToTrash(path));
+	}
+
+	/**
+	 * Moves every selected file/folder into one destination folder, keeping
+	 * names. Never overwrites: a name clash at the destination fails that item.
+	 */
+	@PostMapping("/files/bulk-move")
+	public ResponseEntity<Map<String, Object>> bulkMove(@RequestBody BulkFileRequest req) {
+		String destination = req.destination() == null ? "" : req.destination();
+		Path destDir = fs.getAppDir().resolve(destination).normalize();
+		if (!destDir.startsWith(fs.getAppDir()) || !Files.isDirectory(destDir)) {
+			return ResponseEntity.badRequest().body(Map.of("message", "Invalid destination folder"));
+		}
+		return applyToEach(req.filecodes(),
+				path -> fs.move(path, fs.getAppDir().relativize(destDir.resolve(path.getFileName())).toString()));
+	}
+
+	private interface PathAction {
+		void apply(Path path) throws IOException;
+	}
+
+	/**
+	 * Runs action on each filecode's path, collecting per-item results instead
+	 * of stopping at the first failure. Same filecode boundary and appDir
+	 * containment as the single-item endpoints; 207 if anything failed.
+	 */
+	private ResponseEntity<Map<String, Object>> applyToEach(List<String> filecodes, PathAction action) {
+		if (filecodes == null || filecodes.isEmpty()) {
+			return ResponseEntity.badRequest().body(Map.of("message", "No items selected"));
+		}
+		List<String> done = new ArrayList<>();
+		List<Map<String, String>> failed = new ArrayList<>();
+		for (String code : filecodes) {
+			FileMeta fm = code == null ? null : fs.getLocalFiles().get(code);
+			if (fm == null || fm.getPath() == null || !Files.exists(fm.getPath())) {
+				failed.add(Map.of("name", "Unknown item", "reason", "not found - refresh and try again"));
+				continue;
+			}
+			Path path = fm.getPath().normalize();
+			if (!path.startsWith(fs.getAppDir()) || path.equals(fs.getAppDir())) {
+				failed.add(Map.of("name", fm.getName(), "reason", "invalid path"));
+				continue;
+			}
+			try {
+				action.apply(path);
+				done.add(fm.getName());
+			} catch (FileAlreadyExistsException e) {
+				failed.add(Map.of("name", fm.getName(), "reason", "already exists there"));
+			} catch (IllegalArgumentException e) {
+				failed.add(Map.of("name", fm.getName(), "reason", e.getMessage()));
+			} catch (IOException e) {
+				log.error("Bulk operation failed for {}", fm.getName(), e);
+				failed.add(Map.of("name", fm.getName(), "reason", "could not be changed"));
+			}
+		}
+		if (!done.isEmpty()) {
+			fs.refreshFileList();
+			broadcastFilesChanged();
+		}
+		Map<String, Object> body = Map.of("done", done, "failed", failed);
+		return failed.isEmpty() ? ResponseEntity.ok(body) : ResponseEntity.status(HttpStatus.MULTI_STATUS).body(body);
 	}
 
 	@GetMapping("/thumbnail")

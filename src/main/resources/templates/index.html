@@ -224,7 +224,7 @@
                 <div id="file-list-container" class="stagger-children">
                     <div th:each="file : ${local.files}" class="file-item animate-fade-in" th:data-name="${file.name.toLowerCase()}" th:data-date="${file.lastModifiedEpoch}" th:data-size="${file.sizeInBytes}" th:data-is-dir="${file.directory}">
                         <div class="d-flex align-items-center">
-                            <input class="form-check-input file-check me-3 shadow-none" type="checkbox" th:if="${!file.directory}" th:field="*{filecode}" th:value="${file.code}" th:aria-label="${'Select ' + file.name}" onchange="updateSelection()">
+                            <input class="form-check-input file-check me-3 shadow-none" type="checkbox" th:field="*{filecode}" th:value="${file.code}" th:data-name="${file.name}" th:data-path="${file.relativePath}" th:aria-label="${'Select ' + file.name}" onchange="updateSelection()">
                             <div class="file-icon">
                                 <span th:if="${file.directory}" class="material-symbols-rounded icon-filled default-icon" style="color: var(--file-color-folder);">folder</span>
                                 <span th:if="${file.directory}" class="material-symbols-rounded icon-filled rabbit-icon text-tertiary">favorite</span>
@@ -334,6 +334,12 @@
         <span><span id="selected-count" class="fw-bold">0</span> selected</span>
         <button type="button" class="btn btn-premium btn-sm" onclick="submitZipDownload()">
             <span class="material-symbols-rounded">folder_zip</span> Download ZIP
+        </button>
+        <button type="button" class="btn btn-surface btn-sm" onclick="bulkMove()">
+            <span class="material-symbols-rounded">drive_file_move</span> Move
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="bulkDelete()">
+            <span class="material-symbols-rounded">delete</span> Delete
         </button>
     </div>
 

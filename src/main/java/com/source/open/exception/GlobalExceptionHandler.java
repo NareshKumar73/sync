@@ -1,6 +1,7 @@
 package com.source.open.exception;
 
 import java.io.FileNotFoundException;
+import java.nio.file.InvalidPathException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +42,13 @@ public class GlobalExceptionHandler {
 		ApiMessage response = new ApiMessage(ex.getMessage(), false);
 
 		return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+	}
+
+	// A client-supplied name the OS can't represent (on Windows: a trailing
+	// space, or ':' outside a drive letter) - bad input, not a server fault.
+	@ExceptionHandler(InvalidPathException.class)
+	public ResponseEntity<ApiMessage> invalidPathExceptionHandler(InvalidPathException ex) {
+		return new ResponseEntity<>(new ApiMessage("Invalid file or folder name", false), HttpStatus.BAD_REQUEST);
 	}
 
 	@ExceptionHandler(JacksonException.class)

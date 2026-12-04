@@ -372,6 +372,46 @@ list rows, the preview modal and trash, grid Delete.
     `shared-evil` (catches a `String.startsWith` regression). Checked by
     temporarily weakening three guards: each one failed exactly its test.
 
+## Bulk delete/move, no-overwrite move, bad-name 400 (added)
+
+45. **Bulk delete and move.** `POST /files/bulk-delete` and
+    `POST /files/bulk-move` take `{filecodes, destination}` (JSON,
+    `dto/BulkFileRequest`), apply per item with the same filecode boundary
+    and appDir containment as the single-item endpoints, and return
+    `{done, failed:[{name, reason}]}` - 200, or 207 if anything failed;
+    one `refreshFileList` + one broadcast per request. Folder rows now have a
+    selection checkbox too (list view only - grid cards still don't), and
+    the selection bar gained Move and Delete. Move shows a destination
+    dropdown (`/files/recursive` folders, minus the current folder and the
+    selected folders' own subtrees), then a confirmation listing the items;
+    Delete confirms with the same list. Partial failures show in a dialog,
+    and `bulkInProgress` stops the `/topic/files` auto-reload from wiping
+    that result before it's read. The multi-file ZIP still packs files only
+    and now says so when folders are selected. `dialog.js` gained `choices`
+    (dropdown) and `cancelText: null`.
+46. **`FileService.move` no longer overwrites.** It used `REPLACE_EXISTING`,
+    so renaming `a.txt` to an existing `b.txt` permanently destroyed `b.txt`
+    (bypassing the trash). Now a clash throws `FileAlreadyExistsException` ->
+    409 from both rename endpoints, "already exists there" per item in bulk
+    move; moving a folder into its own subtree is refused too.
+    **Known limit (pre-existing, unchanged):** a case-only rename on Windows
+    (`a.txt` -> `A.txt`) returns 200 but does nothing - `Files.move` treats it
+    as the same file with or without `REPLACE_EXISTING`. Would need a move
+    via a temporary name.
+47. **`InvalidPathException` -> 400** in `GlobalExceptionHandler`: names the
+    OS can't represent (Windows trailing space or `:`, NUL anywhere) were
+    500s. A probe of 25 Windows/encoding tricks found no escape from appDir:
+    `\\server`, `\\?\`, `C:evil` and root-relative paths are rejected or stay
+    inside; `...`/trailing-dot/device names (`CON`, `NUL`) stay inside
+    (`NUL` silently discards an upload); query params are URL-decoded once
+    before the guard sees them.
+
+Verified live with dummy files only: moved 3 files + a folder (with a
+subfolder) into `docs/` where a same-named file already existed - 3 moved,
+the clash reported and both copies untouched; moved back with one clash -
+failure dialog stayed up with no auto-reload; bulk-deleted a folder + file
+into the trash; rename clash -> 409; trailing-space and `:` names -> 400.
+
 ## Backlog - not started
 
 - **Edit a file as text, from the browser.** Requested, for later - not

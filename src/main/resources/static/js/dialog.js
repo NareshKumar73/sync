@@ -18,6 +18,7 @@ function ensureAppDialog() {
                             <input type="text" class="form-control" id="appDialogInput" autocomplete="off" spellcheck="false" aria-describedby="appDialogError">
                             <div class="invalid-feedback" id="appDialogError" role="alert"></div>
                         </div>
+                        <select class="form-select mt-3" id="appDialogSelect"></select>
                     </div>
                     <div class="modal-footer py-3" id="appDialogButtons"></div>
                 </form>
@@ -30,9 +31,11 @@ function ensureAppDialog() {
  * Shows the dialog and resolves when it is closed.
  * buttons: [{label, value}] - the last one is the primary (Enter) button.
  * input: {value, placeholder, selectEnd, validate(value) -> error string or undefined}
- * Resolves to the clicked button's value (or the trimmed input text), or null if cancelled.
+ * choices: [{label, value}] - shows a dropdown instead of a text box.
+ * cancelText: null hides the Cancel button (for a purely informational dialog).
+ * Resolves to the clicked button's value (or the trimmed input text / chosen value), or null if cancelled.
  */
-function appDialog({ title, message = '', input = null, buttons = [{ label: 'OK', value: true }], danger = false }) {
+function appDialog({ title, message = '', input = null, choices = null, buttons = [{ label: 'OK', value: true }], danger = false, cancelText = 'Cancel' }) {
     const el = ensureAppDialog();
     const modal = bootstrap.Modal.getOrCreateInstance(el);
     const form = el.querySelector('form');
@@ -50,6 +53,10 @@ function appDialog({ title, message = '', input = null, buttons = [{ label: 'OK'
     inputEl.value = input?.value || '';
     inputEl.placeholder = input?.placeholder || '';
     inputEl.setAttribute('aria-label', title);
+    const selectEl = document.getElementById('appDialogSelect');
+    selectEl.hidden = !choices;
+    selectEl.setAttribute('aria-label', title);
+    selectEl.replaceChildren(...(choices || []).map(c => new Option(c.label, c.value)));
 
     return new Promise(resolve => {
         let result = null;
@@ -58,7 +65,8 @@ function appDialog({ title, message = '', input = null, buttons = [{ label: 'OK'
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.className = 'btn btn-surface btn-sm px-3';
-        cancel.textContent = 'Cancel';
+        cancel.textContent = cancelText;
+        cancel.hidden = cancelText === null;
         cancel.dataset.bsDismiss = 'modal';
         footer.replaceChildren(cancel);
 
@@ -74,6 +82,7 @@ function appDialog({ title, message = '', input = null, buttons = [{ label: 'OK'
 
         form.onsubmit = e => {
             e.preventDefault();
+            if (choices) return finish(selectEl.value);
             if (!input) return finish(buttons.at(-1).value);
             const value = inputEl.value.trim();
             const error = input.validate?.(value);
@@ -86,9 +95,15 @@ function appDialog({ title, message = '', input = null, buttons = [{ label: 'OK'
             finish(value);
         };
         inputEl.oninput = () => inputEl.classList.remove('is-invalid');
+        // A <select> doesn't trigger implicit form submission on Enter the way a text input does.
+        selectEl.onkeydown = e => {
+            if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
+        };
 
         el.addEventListener('shown.bs.modal', () => {
-            if (input) {
+            if (choices) {
+                selectEl.focus();
+            } else if (input) {
                 inputEl.focus();
                 inputEl.setSelectionRange(0, input.selectEnd ?? inputEl.value.length);
             } else {

@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,6 +33,8 @@ import com.source.open.service.ZipStreamService;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
@@ -193,6 +197,76 @@ class FileControllerWebMvcTest {
 		}
 
 		assertThat(snapshot()).isEqualTo(before);
+	}
+
+	@Test
+	void nameTheOsCannotRepresentIsABadRequestNotAServerError() throws Exception {
+		// NUL is refused by java.nio on every OS (unlike ':' or a trailing space, Windows-only).
+		assertThat(statusOf(post("/folder").param("relativePath", "bad\u0000name"))).isEqualTo(400);
+	}
+
+	private RequestBuilder bulk(String url, String json) {
+		return post(url).contentType(MediaType.APPLICATION_JSON).content(json);
+	}
+
+	private Map<String, FileMeta> indexed(Path... paths) {
+		Map<String, FileMeta> map = new LinkedHashMap<>();
+		for (Path p : paths) {
+			map.put("code-" + p.getFileName(), FileMeta.builder().name(p.getFileName().toString()).path(p).build());
+		}
+		return map;
+	}
+
+	@Test
+	void bulkDeleteTrashesKnownItemsAndReportsUnknownOnes() throws Exception {
+		Path a = Files.writeString(appDir.resolve("a.txt"), "a");
+		Path sub = appDir.resolve("sub");
+		when(fs.getLocalFiles()).thenReturn(indexed(a, sub));
+
+		mockMvc.perform(bulk("/files/bulk-delete", "{\"filecodes\":[\"code-a.txt\",\"code-sub\",\"real.txt\"]}"))
+				.andExpect(status().is(207))
+				.andExpect(jsonPath("$.done", hasSize(2)))
+				.andExpect(jsonPath("$.failed", hasSize(1)));
+
+		verify(fs).moveToTrash(a);
+		verify(fs).moveToTrash(sub);
+		verify(fs).refreshFileList();
+	}
+
+	@Test
+	void bulkEndpointsRejectAnEmptySelection() throws Exception {
+		assertThat(statusOf(bulk("/files/bulk-delete", "{\"filecodes\":[]}"))).isEqualTo(400);
+		assertThat(statusOf(bulk("/files/bulk-move", "{\"filecodes\":[],\"destination\":\"sub\"}"))).isEqualTo(400);
+	}
+
+	@Test
+	void bulkMoveRejectsDestinationsOutsideAppDir() throws Exception {
+		Path a = Files.writeString(appDir.resolve("a.txt"), "a");
+		when(fs.getLocalFiles()).thenReturn(indexed(a));
+		for (String p : escapingPaths()) {
+			Files.createDirectories(appDir.resolve(p).normalize()); // real folders: only containment can reject
+		}
+
+		for (String p : escapingPaths()) {
+			String json = "{\"filecodes\":[\"code-a.txt\"],\"destination\":" + jsonString(p) + "}";
+			assertThat(statusOf(bulk("/files/bulk-move", json))).as("bulk-move to %s", p).isEqualTo(400);
+		}
+		verify(fs, never()).move(any(), any());
+	}
+
+	@Test
+	void bulkMoveMovesEachItemIntoTheDestinationKeepingItsName() throws Exception {
+		Path a = Files.writeString(appDir.resolve("a.txt"), "a");
+		when(fs.getLocalFiles()).thenReturn(indexed(a));
+
+		mockMvc.perform(bulk("/files/bulk-move", "{\"filecodes\":[\"code-a.txt\"],\"destination\":\"sub\"}"))
+				.andExpect(status().isOk());
+
+		verify(fs).move(a, Path.of("sub", "a.txt").toString());
+	}
+
+	private static String jsonString(String s) {
+		return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
 	}
 
 	@Test

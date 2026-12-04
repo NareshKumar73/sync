@@ -231,14 +231,18 @@ public class FileService {
 
 	/**
 	 * Renames or moves a file or folder under appDir to newRelativePath, also
-	 * under appDir.
+	 * under appDir. Never overwrites: an existing destination throws
+	 * FileAlreadyExistsException (REPLACE_EXISTING here used to permanently
+	 * destroy the other file on a rename/move clash, bypassing the trash).
 	 */
 	public Path move(Path source, String newRelativePath) throws IOException {
 		Path dest = appDir.resolve(newRelativePath).normalize();
 		if (!dest.startsWith(appDir))
 			throw new IllegalArgumentException("Invalid destination path");
+		if (dest.startsWith(source) && !dest.equals(source))
+			throw new IllegalArgumentException("Can't move a folder into itself");
 		Files.createDirectories(dest.getParent());
-		Files.move(source, dest, StandardCopyOption.REPLACE_EXISTING);
+		Files.move(source, dest);
 		return dest;
 	}
 

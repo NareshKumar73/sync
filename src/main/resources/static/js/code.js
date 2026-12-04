@@ -494,8 +494,118 @@ function updateSelection() {
     }
 }
 
+function selectedItems() {
+    return [...document.querySelectorAll('.file-check:checked')].map(cb => ({
+        code: cb.value,
+        name: cb.getAttribute('data-name'),
+        path: cb.getAttribute('data-path'),
+        isDir: cb.closest('.file-item').getAttribute('data-is-dir') === 'true'
+    }));
+}
+
 function submitZipDownload() {
+    const items = selectedItems();
+    // The multi-file ZIP only packs files; each folder row has its own ZIP button.
+    if (items.every(i => i.isDir)) {
+        showToast('Folders download from their own ZIP button');
+        return;
+    }
+    if (items.some(i => i.isDir)) showToast('Selected folders are skipped - use each folder\'s own ZIP button', 5000);
     document.getElementById('download-form').submit();
+}
+
+// "• a\n• b\n…and 3 more" - plain text for the dialog's textContent message.
+function describeItems(items, max = 8) {
+    const lines = items.slice(0, max).map(i => `• ${i.name}${i.isDir ? '/' : ''}`);
+    if (items.length > max) lines.push(`…and ${items.length - max} more`);
+    return lines.join('\n');
+}
+
+function countLabel(n) {
+    return `${n} item${n === 1 ? '' : 's'}`;
+}
+
+// While true, the /topic/files listener doesn't auto-reload: runBulk reloads
+// itself, after any failures have been shown and read.
+let bulkInProgress = false;
+
+async function runBulk(url, body, verb) {
+    bulkInProgress = true;
+    try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && res.status !== 207) throw new Error(data.message || `HTTP ${res.status}`);
+        if (data.failed.length) {
+            await appDialog({
+                title: `${verb} ${data.done.length} of ${data.done.length + data.failed.length}`,
+                message: `These were not changed:\n\n${data.failed.map(f => `• ${f.name} - ${f.reason}`).join('\n')}`,
+                cancelText: null
+            });
+        } else {
+            showToast(`${verb} ${countLabel(data.done.length)}`);
+        }
+        if (data.done.length) {
+            setTimeout(() => window.location.reload(), data.failed.length ? 0 : 1200);
+        } else {
+            bulkInProgress = false;
+        }
+    } catch (e) {
+        bulkInProgress = false;
+        showToast(`${verb === 'Moved' ? 'Move' : 'Delete'} failed: ${escapeHtml(e.message)}`);
+    }
+}
+
+async function bulkDelete() {
+    const items = selectedItems();
+    if (!items.length) return;
+    if (!await confirmDialog({
+        title: `Delete ${countLabel(items.length)}`,
+        message: `Move these to trash?\n\n${describeItems(items)}`,
+        confirmText: 'Delete', danger: true
+    })) return;
+    runBulk('/files/bulk-delete', { filecodes: items.map(i => i.code) }, 'Deleted');
+}
+
+async function bulkMove() {
+    const items = selectedItems();
+    if (!items.length) return;
+    const current = new URLSearchParams(window.location.search).get('path') || '';
+
+    let folders;
+    try {
+        const res = await fetch('/files/recursive');
+        if (!res.ok) throw new Error();
+        folders = (await res.json()).files.filter(f => f.directory).map(f => f.relativePath);
+    } catch (e) {
+        showToast('Could not load the folder list');
+        return;
+    }
+
+    // Not the folder they're already in, and not into a selected folder or anything under it.
+    const selectedDirs = items.filter(i => i.isDir).map(i => i.path);
+    const choices = ['', ...folders.sort((a, b) => a.localeCompare(b))]
+        .filter(p => p !== current && !selectedDirs.some(d => p === d || p.startsWith(d + '/')))
+        .map(p => ({ label: p ? `/${p}` : '/ (shared root)', value: p }));
+    if (!choices.length) {
+        showToast('There is no other folder to move to');
+        return;
+    }
+
+    const destination = await appDialog({
+        title: `Move ${countLabel(items.length)}`,
+        message: 'Choose a destination folder:',
+        choices,
+        buttons: [{ label: 'Next', value: true }]
+    });
+    if (destination === null) return;
+
+    const label = destination ? `/${destination}` : '/ (shared root)';
+    if (!await confirmDialog({
+        title: 'Confirm move',
+        message: `Move ${countLabel(items.length)} to ${label}?\n\n${describeItems(items)}`,
+        confirmText: 'Move'
+    })) return;
+    runBulk('/files/bulk-move', { filecodes: items.map(i => i.code), destination }, 'Moved');
 }
 
 // openPreview/viewAsText moved to preview.js, shared with trash.html
@@ -1317,6 +1427,7 @@ function connectWebSocket() {
             appendChatMessage(chat);
         });
         stompClient.subscribe('/topic/files', function () {
+            if (bulkInProgress) return; // runBulk reloads on its own once its result is shown
             // Avoid reloading out from under an open modal (an in-progress upload
             // or resumable download keeps its modal open for the whole transfer).
             if (document.body.classList.contains('modal-open')) {

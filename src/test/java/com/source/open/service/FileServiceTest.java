@@ -1,6 +1,7 @@
 package com.source.open.service;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -57,6 +58,31 @@ class FileServiceTest {
 			assertThat(file).exists();
 			assertThat(fs.getData().resolve("shared-evil")).doesNotExist();
 			assertThat(workDir.resolve("abs-escaped.txt")).doesNotExist();
+		} finally {
+			System.setProperty("user.dir", originalUserDir);
+		}
+	}
+
+	@Test
+	void moveNeverOverwritesAndNeverNestsAFolderInItself(@TempDir Path workDir) throws IOException {
+		String originalUserDir = System.getProperty("user.dir");
+		System.setProperty("user.dir", workDir.toString());
+		try {
+			FileService fs = new FileService();
+			Path a = Files.writeString(fs.getAppDir().resolve("a.txt"), "a");
+			Path b = Files.writeString(fs.getAppDir().resolve("b.txt"), "b");
+			Path dir = Files.createDirectories(fs.getAppDir().resolve("dir/inner"));
+
+			// Used to be REPLACE_EXISTING: renaming a.txt to b.txt destroyed b.txt outright.
+			assertThatThrownBy(() -> fs.move(a, "b.txt")).isInstanceOf(FileAlreadyExistsException.class);
+			assertThat(a).hasContent("a");
+			assertThat(b).hasContent("b");
+
+			assertThatThrownBy(() -> fs.move(dir.getParent(), "dir/inner/dir")).isInstanceOf(IllegalArgumentException.class);
+			assertThat(dir).isDirectory();
+
+			fs.move(a, "dir/a.txt"); // a plain move still works
+			assertThat(fs.getAppDir().resolve("dir/a.txt")).hasContent("a");
 		} finally {
 			System.setProperty("user.dir", originalUserDir);
 		}
