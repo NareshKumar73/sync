@@ -63,6 +63,7 @@ public class FileController {
 	private final com.source.open.service.TransferHistoryService transferHistoryService;
 	private final SimpMessagingTemplate messagingTemplate;
 	private final com.source.open.service.ZipStreamService zipStreamService;
+	private final com.source.open.service.ThumbnailService thumbnailService;
 
 	@GetMapping("/files")
 	public ResponseEntity<FileListJson> fileList() {
@@ -405,6 +406,33 @@ public class FileController {
 		fs.getLocalFiles().remove(filecode);
 		broadcastFilesChanged();
 		return ResponseEntity.ok().build();
+	}
+
+	@GetMapping("/thumbnail")
+	public ResponseEntity<Resource> thumbnail(@RequestParam String filecode, ServletWebRequest request) {
+		FileMeta fm = lookupFile(filecode);
+		if (fm.isDirectory())
+			return ResponseEntity.badRequest().build();
+
+		Path thumb;
+		try {
+			thumb = thumbnailService.getOrCreateThumbnail(fm);
+		} catch (IOException e) {
+			log.error("Failed to generate thumbnail for {}", fm.getName(), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+		}
+		if (thumb == null)
+			return ResponseEntity.notFound().build();
+
+		String eTag = generateETag(fm);
+		if (request.checkNotModified(eTag, fm.getLastModifiedEpoch()))
+			return null;
+
+		MediaType mime = MediaTypeFactory.getMediaType(thumb.getFileName().toString())
+				.orElse(MediaType.IMAGE_JPEG);
+		return ResponseEntity.ok().eTag(eTag).lastModified(fm.getLastModifiedEpoch()).contentType(mime)
+				.header(HttpHeaders.CACHE_CONTROL, "max-age=3600")
+				.body(new FileSystemResource(thumb));
 	}
 
 	@GetMapping("/trash/preview")

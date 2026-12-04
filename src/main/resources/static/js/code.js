@@ -8,8 +8,14 @@ const FILE_EXT_GROUPS = {
     video: ['mp4','webm','ogg','avi','mkv','mov','flv'],
     document: ['pdf','doc','docx','txt','md','html','json','xml','csv','xls','xlsx','ppt','pptx'],
     archive: ['zip','rar','7z','tar','gz','bz2'],
-    audio: ['mp3','wav','ogg','flac','aac','m4a','wma']
+    audio: ['mp3','wav','ogg','flac','aac','m4a','wma','opus','oga']
 };
+
+// Grid view only: plain-text-ish extensions worth auto-rendering a content
+// snippet for. Narrower than FILE_EXT_GROUPS.document (skips pdf/doc/xls/ppt,
+// which aren't readable as raw text) - unlisted/unknown extensions just get
+// the generic icon in the grid instead of showing raw bytes as "text".
+const TEXT_SNIPPET_EXTENSIONS = ['txt','md','log','csv','json','xml','yml','yaml','ini','conf','properties','java','js','ts','py','c','cpp','h','sh','bat','css','sql','gitignore'];
 
 // Toast Notification System (replaces alert())
 function showToast(message, duration = 3000) {
@@ -70,19 +76,126 @@ function assignFileIconClasses() {
     });
 }
 
+// Grid (thumbnail) view
+function setViewMode(mode) {
+    localStorage.setItem('syncViewMode', mode);
+    applyViewMode();
+}
+
+function applyViewMode() {
+    const mode = localStorage.getItem('syncViewMode') || 'list';
+    const list = document.getElementById('file-list-container');
+    const grid = document.getElementById('file-grid-container');
+    const listBtn = document.getElementById('viewListBtn');
+    const gridBtn = document.getElementById('viewGridBtn');
+    if (!list || !grid) return;
+
+    const showGrid = mode === 'grid';
+    list.classList.toggle('d-none', showGrid);
+    grid.classList.toggle('d-none', !showGrid);
+    if (listBtn) listBtn.classList.toggle('active', !showGrid);
+    if (gridBtn) gridBtn.classList.toggle('active', showGrid);
+}
+
+// Real <img> pointing at the server-generated/cached thumbnail, falling
+// back to a plain icon in its place if generation failed or the file type
+// isn't thumbnailable (e.g. ffmpeg unavailable for a video).
+function buildThumbImage(code, thumbEl, iconClass, iconName) {
+    const img = document.createElement('img');
+    img.className = 'grid-thumb-img';
+    img.loading = 'lazy';
+    img.alt = '';
+    img.src = `/thumbnail?filecode=${encodeURIComponent(code)}`;
+    img.onerror = () => {
+        thumbEl.innerHTML = `<span class="material-symbols-rounded grid-thumb-icon ${iconClass}">${iconName}</span>`;
+    };
+    return img;
+}
+
+function renderGridThumbnails() {
+    const cards = document.querySelectorAll('.grid-card');
+    const snippetTargets = [];
+
+    cards.forEach(card => {
+        const thumb = card.querySelector('.grid-thumb');
+        if (!thumb) return;
+        const isDir = card.getAttribute('data-is-dir') === 'true';
+        const name = (card.getAttribute('data-name') || '').toLowerCase();
+        const code = card.getAttribute('data-code');
+        const ext = name.includes('.') ? name.split('.').pop() : '';
+
+        if (isDir) {
+            thumb.innerHTML = '<span class="material-symbols-rounded grid-thumb-icon folder-icon">folder</span>';
+        } else if (FILE_EXT_GROUPS.image.includes(ext)) {
+            thumb.appendChild(buildThumbImage(code, thumb, 'image-icon', 'image'));
+        } else if (FILE_EXT_GROUPS.video.includes(ext)) {
+            thumb.appendChild(buildThumbImage(code, thumb, 'video-icon', 'movie'));
+            const play = document.createElement('span');
+            play.className = 'material-symbols-rounded grid-play-overlay';
+            play.textContent = 'play_circle';
+            thumb.appendChild(play);
+        } else if (FILE_EXT_GROUPS.audio.includes(ext)) {
+            thumb.appendChild(buildThumbImage(code, thumb, 'audio-icon', 'music_note')); // album art, if embedded
+        } else if (FILE_EXT_GROUPS.archive.includes(ext)) {
+            thumb.innerHTML = '<span class="material-symbols-rounded grid-thumb-icon archive-icon">folder_zip</span>';
+        } else if (TEXT_SNIPPET_EXTENSIONS.includes(ext)) {
+            thumb.innerHTML = '<pre class="grid-text-snippet"></pre>';
+            snippetTargets.push({ el: thumb.querySelector('.grid-text-snippet'), url: card.getAttribute('data-url') });
+        } else {
+            thumb.innerHTML = '<span class="material-symbols-rounded grid-thumb-icon generic-icon">description</span>';
+        }
+    });
+
+    observeTextSnippets(snippetTargets);
+}
+
+function observeTextSnippets(targets) {
+    if (targets.length === 0) return;
+
+    if (!('IntersectionObserver' in window)) {
+        targets.forEach(t => loadTextSnippet(t.el, t.url));
+        return;
+    }
+
+    const observer = new IntersectionObserver((entries, obs) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const target = targets.find(t => t.el === entry.target);
+            if (target) loadTextSnippet(target.el, target.url);
+            obs.unobserve(entry.target);
+        });
+    }, { rootMargin: '200px' });
+
+    targets.forEach(t => observer.observe(t.el));
+}
+
+async function loadTextSnippet(el, url) {
+    if (!url || !el) return;
+    try {
+        const res = await fetch(url, { headers: { Range: 'bytes=0-400' } });
+        if (!res.ok && res.status !== 206) throw new Error('Snippet fetch failed');
+        el.textContent = await res.text();
+    } catch (e) {
+        const thumb = el.closest('.grid-thumb');
+        if (thumb) thumb.innerHTML = '<span class="material-symbols-rounded grid-thumb-icon generic-icon">description</span>';
+    }
+}
+
 // File Type Chip Filter
 function filterByType(type, event) {
     // Update chip active states
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
     event.currentTarget.classList.add('active');
     
-    const items = document.querySelectorAll('.file-item');
+    // Targets both the list rows and the grid cards - whichever view is
+    // active - so switching views doesn't lose the active filter.
+    const items = document.querySelectorAll('.file-item, .grid-card');
     items.forEach(item => {
         const name = (item.getAttribute('data-name') || '').toLowerCase();
         const isDir = item.getAttribute('data-is-dir') === 'true';
 
         if (type === 'all') {
-            item.style.display = 'flex';
+            item.style.display = '';
             return;
         }
 
@@ -94,8 +207,8 @@ function filterByType(type, event) {
         else if (type === 'document') match = FILE_EXT_GROUPS.document.includes(ext) || isDir;
         else if (type === 'archive') match = FILE_EXT_GROUPS.archive.includes(ext);
         else if (type === 'audio') match = FILE_EXT_GROUPS.audio.includes(ext);
-        
-        item.style.display = match ? 'flex' : 'none';
+
+        item.style.display = match ? '' : 'none';
     });
 }
 
@@ -224,15 +337,11 @@ async function filterFiles() {
     
     const filter = input.value.toLowerCase();
     
-    const items = document.getElementsByClassName('file-item');
-    for (let i = 0; i < items.length; i++) {
-        const name = (items[i].getAttribute('data-name') || '').toLowerCase();
-        if (name.includes(filter)) {
-            items[i].style.display = 'flex';
-        } else {
-            items[i].style.display = 'none';
-        }
-    }
+    const items = document.querySelectorAll('.file-item, .grid-card');
+    items.forEach(item => {
+        const name = (item.getAttribute('data-name') || '').toLowerCase();
+        item.style.display = name.includes(filter) ? '' : 'none';
+    });
     
     // Handle Global Search
     const globalContainer = document.getElementById('global-search-results');
@@ -302,14 +411,23 @@ async function filterFiles() {
 function sortFiles() {
     const select = document.getElementById('sortSelect');
     if (!select) return;
-    
+
     const sortBy = select.value;
     localStorage.setItem('fileSortOrder', sortBy);
-    
-    const container = document.getElementById('file-list-container');
-    if (!container) return;
-    
-    const items = Array.from(container.getElementsByClassName('file-item'));
+
+    sortContainer('file-list-container', 'file-item', sortBy);
+    sortContainer('file-grid-container', 'grid-card', sortBy);
+}
+
+function sortContainer(containerId, itemClass, sortBy) {
+    const outer = document.getElementById(containerId);
+    if (!outer) return;
+    // The grid container wraps its cards in an inner .file-grid element -
+    // appendChild below needs that actual grid parent, not file-grid-container
+    // itself, or cards would end up outside the CSS grid.
+    const container = outer.querySelector('.file-grid') || outer;
+
+    const items = Array.from(container.getElementsByClassName(itemClass));
     if (items.length === 0) return;
 
     items.sort((a, b) => {
@@ -744,6 +862,13 @@ window.addEventListener('DOMContentLoaded', async () => {
     
     // Assign file icon classes based on extension
     assignFileIconClasses();
+
+    // Grid (thumbnail) view - restore the saved list/grid preference and
+    // build the grid's thumbnails regardless of which view is active
+    // (hidden <img loading="lazy"> elements don't fetch, so this is cheap
+    // when the grid isn't the visible view).
+    applyViewMode();
+    renderGridThumbnails();
 
     // Live file-list updates (also used for chat); safe to call once up front.
     connectWebSocket();

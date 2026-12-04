@@ -18,6 +18,7 @@
 		<java.version>25</java.version>
 		<swagger.version>3.2.1</swagger.version>
 		<oshi.version>7.4.3</oshi.version>
+		<thumbnailator.version>0.4.20</thumbnailator.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -70,6 +71,13 @@
 			<groupId>com.github.oshi</groupId>
 			<artifactId>oshi-core-ffm</artifactId>
 			<version>${oshi.version}</version>
+		</dependency>
+
+		<!-- Image thumbnail generation (pure Java, wraps ImageIO - no native deps) -->
+		<dependency>
+			<groupId>net.coobird</groupId>
+			<artifactId>thumbnailator</artifactId>
+			<version>${thumbnailator.version}</version>
 		</dependency>
 
 		<dependency>

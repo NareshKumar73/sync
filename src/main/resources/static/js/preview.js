@@ -1,16 +1,19 @@
 // Shared file preview logic - used by index.html (main browser) and trash.html.
 // Requires a modal with ids previewModal/previewTitle/previewBody/previewDownloadBtn.
 
+const AUDIO_PREVIEW_EXTENSIONS = ['mp3', 'wav', 'flac', 'aac', 'm4a', 'opus', 'oga'];
+
 function openPreview(url, name, fileType) {
     document.getElementById('previewTitle').innerText = name;
     document.getElementById('previewDownloadBtn').href = url;
     let body = document.getElementById('previewBody');
     body.innerHTML = ''; // clear
 
-    fileType = (fileType || '').toLowerCase();
+    // Match on the filename's extension - the server's fileType is a MIME subtype
+    // ("vnd.microsoft.icon" for .ico, "mpeg" for .mp3, "plain" for .txt), not an extension.
+    fileType = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
 
-    // Spring's MediaTypeFactory reports SVG as subtype "svg+xml", not "svg".
-    if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'svg+xml', 'webp', 'bmp', 'ico', 'avif'].includes(fileType)) {
+    if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp', 'ico', 'avif'].includes(fileType)) {
         let img = document.createElement('img');
         img.src = url;
         img.style.maxWidth = '100%';
@@ -26,13 +29,31 @@ function openPreview(url, name, fileType) {
         video.style.maxWidth = '100%';
         video.style.maxHeight = '80vh';
         body.appendChild(video);
-    } else if (['mp3', 'wav', 'flac', 'aac'].includes(fileType)) {
+    } else if (AUDIO_PREVIEW_EXTENSIONS.includes(fileType)) {
+        // Album art comes from the same server-side thumbnail cache as the grid;
+        // only main-browser URLs carry a filecode (trash previews don't), and a
+        // file without embedded art 404s - either way the <img> just removes itself.
+        // previewBody is a centered flex row - stack art above the player in a column.
+        let column = document.createElement('div');
+        column.className = 'w-100 p-4';
+        body.appendChild(column);
+        const filecode = new URL(url, location.href).searchParams.get('filecode');
+        if (filecode) {
+            let art = document.createElement('img');
+            art.src = `/thumbnail?filecode=${encodeURIComponent(filecode)}`;
+            art.alt = 'Album art';
+            art.className = 'd-block mx-auto mb-3 rounded';
+            art.style.maxWidth = '100%';
+            art.style.maxHeight = '50vh';
+            art.onerror = () => art.remove();
+            column.appendChild(art);
+        }
         let audio = document.createElement('audio');
         audio.src = url;
         audio.controls = true;
         audio.style.width = '100%';
-        body.appendChild(audio);
-    } else if (['pdf', 'txt', 'md', 'html', 'json'].includes(fileType)) {
+        column.appendChild(audio);
+    } else if (['pdf', 'html'].includes(fileType)) {
         let iframe = document.createElement('iframe');
         iframe.src = url;
         iframe.style.width = '100%';
@@ -40,10 +61,14 @@ function openPreview(url, name, fileType) {
         iframe.style.border = 'none';
         iframe.style.background = '#fff';
         body.appendChild(iframe);
+    } else if (['txt', 'md', 'json', 'log', 'csv', 'xml', 'yml', 'yaml'].includes(fileType)) {
+        // Plain-text formats go straight to the paged text viewer - an iframe
+        // would load the whole file at once, which hangs on multi-MB logs.
+        viewAsText(url);
     } else {
-        // Unknown/no extension and any other text-related extension (csv, log,
-        // xml, yml, java, py, js, css, ...) - offer a manual "View as Text"
-        // button instead of guessing it's safe to render automatically.
+        // Unknown/no extension and any other text-related extension (java, py,
+        // js, css, ...) - offer a manual "View as Text" button instead of
+        // guessing it's safe to render automatically.
         body.innerHTML = `<div class="p-5 text-center" style="color: var(--md-sys-color-on-surface-variant);">
             <span class="material-symbols-rounded d-block mb-3" style="font-size: 72px;">draft</span>
             <p>Preview not available for ${fileType ? '.' + fileType : 'this'} files.</p>
@@ -56,24 +81,155 @@ function openPreview(url, name, fileType) {
     new bootstrap.Modal(document.getElementById('previewModal')).show();
 }
 
-async function viewAsText(url) {
+// ---------------------------------------------------------------------------
+// Paged text viewer: fetches the file in byte-range chunks instead of all at
+// once, so multi-GB logs and single-line minified files can't hang the tab.
+// ---------------------------------------------------------------------------
+const TEXT_CHUNK_BYTES = 64 * 1024;
+const TEXT_LOAD_ALL_LIMIT = 5 * 1024 * 1024;
+const TEXT_MAX_LINE_CHARS = 1000;
+
+function formatPreviewBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let i = -1;
+    do { bytes /= 1024; i++; } while (bytes >= 1024 && i < units.length - 1);
+    return bytes.toFixed(1) + ' ' + units[i];
+}
+
+function viewAsText(url) {
     const body = document.getElementById('previewBody');
-    body.innerHTML = '<div class="p-5 text-center"><div class="spinner-border spinner-border-sm text-primary"></div></div>';
+    // Wrapped in a full-width column - previewBody itself is a centered flex row.
+    body.innerHTML = `<div class="w-100 align-self-stretch d-flex flex-column">
+        <div class="d-flex flex-wrap gap-2 justify-content-end p-2 text-start">
+            <button type="button" class="btn btn-surface btn-sm" data-role="fulllines" hidden></button>
+            <button type="button" class="btn btn-surface btn-sm" data-role="wrap"></button>
+        </div>
+        <pre class="p-3 text-start m-0" style="max-height: 70vh; width: 100%; overflow: auto;"></pre>
+        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between p-2 small" data-role="footer"
+             style="color: var(--md-sys-color-on-surface-variant);">
+            <span data-role="status"></span>
+            <span class="d-flex gap-2">
+                <button type="button" class="btn btn-surface btn-sm" data-role="more" hidden>Load more</button>
+                <button type="button" class="btn btn-surface btn-sm" data-role="all" hidden>Load all</button>
+            </span>
+        </div>
+    </div>`;
+
+    const q = role => body.querySelector(`[data-role="${role}"]`);
+    const state = {
+        url,
+        offset: 0,          // bytes fetched so far
+        total: null,        // file size, from Content-Range
+        done: false,
+        loading: false,
+        text: '',
+        decoder: new TextDecoder(), // shared across chunks so multi-byte chars split at a boundary decode correctly
+        wrap: true,
+        showFullLines: false,
+        truncatedLines: 0,
+        pre: body.querySelector('pre'),
+        el: { fullLines: q('fulllines'), wrap: q('wrap'), status: q('status'), more: q('more'), all: q('all') }
+    };
+
+    state.el.wrap.onclick = () => { state.wrap = !state.wrap; renderText(state); };
+    state.el.fullLines.onclick = () => { state.showFullLines = !state.showFullLines; renderText(state); };
+    state.el.more.onclick = () => loadTextChunk(state, TEXT_CHUNK_BYTES);
+    state.el.all.onclick = () => loadTextChunk(state, state.total - state.offset);
+
+    state.pre.textContent = 'Loading…';
+    loadTextChunk(state, TEXT_CHUNK_BYTES);
+}
+
+async function loadTextChunk(state, byteCount) {
+    if (state.loading || state.done) return;
+    state.loading = true;
+    state.el.more.disabled = state.el.all.disabled = true;
     try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Failed to load');
-        const text = await res.text();
-        const pre = document.createElement('pre');
-        pre.style.maxHeight = '80vh';
-        pre.style.width = '100%';
-        pre.style.overflow = 'auto';
-        pre.style.whiteSpace = 'pre-wrap';
-        pre.style.wordBreak = 'break-word';
-        pre.className = 'p-3 text-start m-0';
-        pre.textContent = text; // textContent, never innerHTML - file content is untrusted
-        body.innerHTML = '';
-        body.appendChild(pre);
+        const end = state.offset + byteCount - 1;
+        const res = await fetch(state.url, { headers: { Range: `bytes=${state.offset}-${end}` } });
+
+        let bytes;
+        if (res.status === 416) {
+            // Range starts at/after EOF - only happens for an empty file.
+            bytes = new Uint8Array(0);
+            state.total = state.offset;
+        } else if (res.status === 206) {
+            const m = (res.headers.get('Content-Range') || '').match(/\/(\d+)$/);
+            if (m) state.total = Number(m[1]);
+            bytes = new Uint8Array(await res.arrayBuffer());
+        } else if (res.ok) {
+            // Server ignored Range and is sending the whole file: read only the
+            // first chunk and cancel the rest. Paging isn't possible, so stop here.
+            bytes = await readFirstBytes(res, TEXT_CHUNK_BYTES);
+            state.total = Number(res.headers.get('Content-Length')) || null;
+            state.offset = 0;
+            state.done = true;
+        } else {
+            throw new Error('HTTP ' + res.status);
+        }
+
+        state.offset += bytes.length;
+        if (state.total === null || state.offset >= state.total) state.done = true;
+        state.text += state.decoder.decode(bytes, { stream: !state.done });
+        renderText(state);
     } catch (e) {
-        body.innerHTML = '<div class="p-5 text-center text-danger">Failed to load file as text.</div>';
+        if (!state.pre.isConnected) return;
+        if (state.offset === 0) {
+            document.getElementById('previewBody').innerHTML =
+                '<div class="p-5 text-center text-danger">Failed to load file as text.</div>';
+            return;
+        }
+        state.el.status.textContent = 'Failed to load the next chunk - try again.';
+    } finally {
+        state.loading = false;
+        state.el.more.disabled = state.el.all.disabled = false;
     }
+}
+
+async function readFirstBytes(res, max) {
+    const reader = res.body.getReader();
+    const out = new Uint8Array(max);
+    let n = 0;
+    while (n < max) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const take = Math.min(value.length, max - n);
+        out.set(value.subarray(0, take), n);
+        n += take;
+    }
+    reader.cancel();
+    return out.subarray(0, n);
+}
+
+function renderText(state) {
+    if (!state.pre.isConnected) return; // modal moved on to another file
+
+    // Very long lines (minified JS/JSON) are cut so a single line can't
+    // dominate the view; the toolbar toggle shows them in full.
+    state.truncatedLines = 0;
+    let shown = state.text;
+    if (!state.showFullLines) {
+        shown = state.text.split('\n').map(line => {
+            if (line.length <= TEXT_MAX_LINE_CHARS) return line;
+            state.truncatedLines++;
+            return line.slice(0, TEXT_MAX_LINE_CHARS) + ` … [+${(line.length - TEXT_MAX_LINE_CHARS).toLocaleString()} chars]`;
+        }).join('\n');
+    }
+    state.pre.textContent = shown; // textContent, never innerHTML - file content is untrusted
+    state.pre.style.whiteSpace = state.wrap ? 'pre-wrap' : 'pre';
+    state.pre.style.wordBreak = state.wrap ? 'break-word' : 'normal';
+
+    const { el } = state;
+    el.wrap.textContent = state.wrap ? 'No wrap' : 'Wrap lines';
+    el.fullLines.hidden = !state.showFullLines && state.truncatedLines === 0;
+    el.fullLines.textContent = state.showFullLines
+        ? 'Truncate long lines'
+        : `Show full lines (${state.truncatedLines} truncated)`;
+
+    el.status.textContent = state.total === null
+        ? `Showing first ${formatPreviewBytes(state.offset)}`
+        : `Showing ${formatPreviewBytes(state.offset)} of ${formatPreviewBytes(state.total)}`;
+    el.more.hidden = state.done;
+    el.all.hidden = state.done || state.total === null || state.total - state.offset > TEXT_LOAD_ALL_LIMIT;
 }

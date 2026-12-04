@@ -972,6 +972,167 @@ body {
 }
 
 /* ===================================================================
+   16b. VIEW TOGGLE + FILE GRID (THUMBNAIL VIEW)
+   =================================================================== */
+.view-toggle {
+    display: inline-flex;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-sm);
+    overflow: hidden;
+}
+
+.view-toggle-btn {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant);
+    cursor: pointer;
+    transition: all var(--md-sys-motion-duration-short) ease;
+}
+
+.view-toggle-btn .material-symbols-rounded {
+    font-size: 20px;
+}
+
+.view-toggle-btn:hover {
+    background: var(--md-sys-elevation-2);
+}
+
+.view-toggle-btn.active {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+}
+
+.file-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 14px;
+}
+
+.grid-card {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: var(--md-sys-color-surface-container-low);
+    border: 1px solid transparent;
+    border-radius: var(--md-sys-shape-lg);
+    overflow: hidden;
+    transition: all var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-emphasized);
+}
+
+.grid-card:hover {
+    background: var(--md-sys-color-surface-container);
+    border-color: var(--md-sys-color-outline-variant);
+    box-shadow: var(--md-sys-shadow-sm);
+}
+
+.grid-thumb {
+    height: 120px;
+    position: relative;
+    overflow: hidden;
+    background: var(--md-sys-color-surface-container-high);
+}
+
+.grid-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.grid-thumb-icon {
+    font-size: 2.5rem;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.grid-thumb-icon.folder-icon { background: var(--file-color-folder-bg); color: var(--file-color-folder); }
+.grid-thumb-icon.image-icon { background: var(--file-color-image-bg); color: var(--file-color-image); }
+.grid-thumb-icon.video-icon { background: var(--file-color-video-bg); color: var(--file-color-video); }
+.grid-thumb-icon.document-icon { background: var(--file-color-document-bg); color: var(--file-color-document); }
+.grid-thumb-icon.archive-icon { background: var(--file-color-archive-bg); color: var(--file-color-archive); }
+.grid-thumb-icon.audio-icon { background: var(--file-color-audio-bg); color: var(--file-color-audio); }
+.grid-thumb-icon.generic-icon { background: var(--file-color-generic-bg); color: var(--file-color-generic); }
+
+.grid-play-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 2.25rem;
+    color: #fff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}
+
+.grid-text-snippet {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 8px;
+    font-size: 0.5625rem;
+    line-height: 1.3;
+    color: var(--md-sys-color-on-surface-variant);
+    white-space: pre-wrap;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.grid-actions {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity var(--md-sys-motion-duration-short) ease;
+}
+
+.grid-card:hover .grid-actions {
+    opacity: 1;
+}
+
+.grid-actions .file-action-btn {
+    width: 30px;
+    height: 30px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+}
+
+.grid-actions .file-action-btn:hover {
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+}
+
+.grid-info {
+    padding: 8px 10px;
+}
+
+.grid-name {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.grid-size {
+    display: block;
+    font-size: 0.6875rem;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-top: 2px;
+}
+
+/* ===================================================================
    17. STORAGE STATS STRIP
    =================================================================== */
 .storage-strip {

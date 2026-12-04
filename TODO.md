@@ -229,6 +229,86 @@ when no modal is open, and confirmed it does *not* reload while a modal
     plain text via `textContent` (never `innerHTML`, since file content is
     untrusted).
 
+## Grid (thumbnail) view (added)
+
+35. **List/grid toggle + real cached thumbnails.** A view-toggle button pair
+    next to "Sort by:" (`localStorage`-persisted, like the theme picker)
+    switches `index.html` between the existing row list and a new
+    `.file-grid` card grid, both rendered from the same `${local.files}`
+    Thymeleaf loop (same dual-render-and-toggle-visibility pattern
+    `history.html` already uses for Consolidated/Raw). Search, sort, and the
+    type filter chips were broadened from `.file-item` to
+    `.file-item, .grid-card` so they keep working regardless of which view
+    is active.
+36. **`ThumbnailService` + `GET /thumbnail?filecode=...`.** Real
+    server-generated, disk-cached thumbnails (`data/thumbnails/<code>.jpg`),
+    not just a CSS-shrunk original - cheap even for a huge source file.
+    Images via `thumbnailator` (pure Java, wraps `ImageIO`). Video via a
+    shelled-out `ffmpeg` frame grab (`-ss 1s -frames:v 1`), detected once at
+    startup and degrading gracefully (plain icon, no error) if `ffmpeg`
+    isn't on `PATH`; Alpine's Dockerfile now installs it
+    (`apk add ffmpeg`). SVG is served as-is instead of rasterized (already
+    small/vector). Cache invalidates by comparing the cached file's mtime
+    against the source's.
+    Two real Thumbnailator/ffmpeg pitfalls hit and fixed during testing:
+    both `Thumbnails.toFile()` and ffmpeg's `image2` muxer infer the output
+    format from the *temp* filename's extension, so writing to
+    `<code>.jpg.tmp` silently produced `<code>.jpg.tmp.jpg` (Thumbnailator)
+    or nothing at all (ffmpeg) instead of the expected path - fixed by
+    prefixing the temp name (`tmp-<code>.jpg`) instead of suffixing it, so
+    it still ends in `.jpg`. Also hardened `FileService.createFolder()`
+    (exists-check + `createDirectory`) to just call `createDirectories`
+    (idempotent) - concurrent thumbnail requests racing to create
+    `data/thumbnails` on first use were intermittently hitting
+    `FileAlreadyExistsException`.
+    Grid cards without a real thumbnail: folders get the folder icon; a
+    fixed whitelist of plain-text extensions (narrower than the existing
+    `FILE_EXT_GROUPS.document`, since pdf/doc/xls/ppt aren't raw text) get
+    a lazy-loaded (`IntersectionObserver`) content snippet fetched via a
+    `Range: bytes=0-400` request against the file's existing download URL;
+    everything else gets a generic icon rather than guessing it's safe to
+    show raw bytes as text.
+
+Verified live end-to-end with dummy files (never against the real shared
+folder) in an isolated `data/` directory: real image thumbnail (actual
+downscaled JPEG, not the icon fallback), real video thumbnail (an actual
+extracted frame with a play-icon overlay) with the Preview button still
+opening the real interactive `<video>` player unchanged, SVG passthrough,
+a text snippet showing real file content, and the generic icon for an
+unrecognized extension and for a no-extension file. Confirmed search
+filtering and sort-by-size both work identically in grid view as in list
+view, and switching views mid-filter preserves the filter.
+
+## Preview: paged text, music, album art (added)
+
+37. **Paged "View as Text".** `viewAsText()` in `preview.js` fetches 64 KB
+    `Range` chunks (Load more / Load all under 5 MB) instead of the whole
+    file, using the existing Range support on `/download` and Spring's
+    automatic Range handling on `/trash/preview`. One `TextDecoder` with
+    `stream: true` spans chunks so multi-byte characters split at a boundary
+    aren't mangled. Lines over 1,000 chars (minified files) are truncated
+    with a "Show full lines" toggle, plus a wrap/no-wrap toggle. If a server
+    ignores Range, it reads only the first chunk and cancels the stream.
+    txt/md/json/log/csv/xml/yml now open straight in this viewer instead of
+    an iframe (which loaded the whole file at once).
+38. **Preview matched on MIME subtype, not extension** - `.ico`
+    (`vnd.microsoft.icon`), `.mp3` (`mpeg`), `.txt` (`plain`) never matched
+    their lists, so ico/music previews showed "not available". Now matches on
+    the filename's extension. Added m4a/opus/oga audio. Also: ImageIO can't
+    read ico/webp/avif, so `ThumbnailService` serves the original for those.
+39. **Album art.** `ThumbnailService` extracts embedded cover art for audio
+    via ffmpeg (`-an`, no seek - the cover is a single frame at t=0); shown
+    above the player in the preview and as the grid thumbnail. Files where
+    ffmpeg produces nothing (no art) are remembered per code+mtime in memory
+    so grid renders don't re-spawn ffmpeg. No album art in the trash preview
+    (`/thumbnail` only resolves live filecodes).
+
+Verified live with dummy files: 2 MB log paged 64 KB → 128 KB → all;
+single-line 290 KB minified file truncated with the toggle working; UTF-8
+emoji/CJK file loaded across chunks with zero U+FFFD; empty file; mp3 with
+and without cover art in preview and grid (no-art returns 404 twice, cached);
+`/trash/preview` returns 206 with `Content-Range`.
+
 ## Backlog - not started
 
 - **Edit a file as text, from the browser.** Requested, for later - not

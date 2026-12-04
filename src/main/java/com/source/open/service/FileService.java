@@ -69,9 +69,11 @@ public class FileService {
 	}
 
 	public Path createFolder(Path p) throws IOException {
-		if (!Files.exists(p))
-			p = Files.createDirectory(p);
-
+		// createDirectories (not createDirectory) - idempotent and race-safe
+		// against a concurrent caller creating the same folder (e.g. several
+		// thumbnail requests racing to create data/thumbnails on first use),
+		// unlike an exists-check followed by a plain create.
+		Files.createDirectories(p);
 		return p;
 	}
 

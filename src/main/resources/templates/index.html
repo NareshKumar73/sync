@@ -184,6 +184,14 @@
                     <option value="size">Size (Largest)</option>
                     <option value="size-asc">Size (Smallest)</option>
                 </select>
+                <div class="view-toggle">
+                    <button type="button" id="viewListBtn" class="view-toggle-btn active" onclick="setViewMode('list')" title="List view" aria-label="List view">
+                        <span class="material-symbols-rounded">view_list</span>
+                    </button>
+                    <button type="button" id="viewGridBtn" class="view-toggle-btn" onclick="setViewMode('grid')" title="Grid view" aria-label="Grid view">
+                        <span class="material-symbols-rounded">grid_view</span>
+                    </button>
+                </div>
             </div>
             <div class="chip-row mt-3">
                 <button class="chip active" onclick="filterByType('all', event)"><span class="material-symbols-rounded">apps</span> All</button>
@@ -264,7 +272,38 @@
                         </div>
                     </div>
                 </div>
-                
+
+                <div id="file-grid-container" class="d-none">
+                    <div class="file-grid stagger-children">
+                        <div th:each="file : ${local.files}" class="grid-card animate-fade-in" th:data-name="${file.name.toLowerCase()}" th:data-date="${file.lastModifiedEpoch}" th:data-size="${file.sizeInBytes}" th:data-is-dir="${file.directory}" th:data-code="${file.code}" th:data-url="@{${file.url}}">
+                            <div class="grid-thumb"></div>
+                            <div class="grid-actions">
+                                <button th:if="${!file.directory}" type="button" class="file-action-btn"
+                                        th:data-url="@{${file.url}}" th:data-name="${file.name}" th:data-type="${file.fileType}"
+                                        onclick="openPreview(this.getAttribute('data-url'), this.getAttribute('data-name'), this.getAttribute('data-type'))" title="Preview" aria-label="Preview">
+                                    <span class="material-symbols-rounded">visibility</span>
+                                </button>
+                                <a th:if="${!file.directory}" th:href="@{${file.url}}" class="file-action-btn" title="Direct Download" aria-label="Direct Download" download>
+                                    <span class="material-symbols-rounded text-success">cloud_download</span>
+                                </a>
+                                <a th:if="${file.directory}" th:href="@{/zip-folder(path=${file.relativePath})}" class="file-action-btn" title="Download Folder ZIP" aria-label="Download Folder ZIP">
+                                    <span class="material-symbols-rounded text-primary">folder_zip</span>
+                                </a>
+                                <button type="button" class="file-action-btn"
+                                        th:data-filecode="${file.code}" th:data-path="${file.relativePath}" th:data-name="${file.name}"
+                                        onclick="deleteItem(this)" title="Delete" aria-label="Delete">
+                                    <span class="material-symbols-rounded text-danger">delete</span>
+                                </button>
+                            </div>
+                            <div class="grid-info">
+                                <a th:if="${file.directory}" th:href="@{/d(path=${file.relativePath})}" class="grid-name text-decoration-none" th:text="${file.name}">Folder</a>
+                                <span th:unless="${file.directory}" class="grid-name" th:text="${file.name}">File</span>
+                                <span class="grid-size" th:if="${!file.directory}" th:text="${file.size}">0 B</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="global-search-results" class="mt-4 d-none">
                     <h6 class="fw-bold mb-3 text-primary"><span class="material-symbols-rounded me-2 text-info">travel_explore</span>Network Search Results</h6>
                     <div id="global-search-container"></div>
