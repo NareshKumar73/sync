@@ -309,6 +309,42 @@ emoji/CJK file loaded across chunks with zero U+FFFD; empty file; mp3 with
 and without cover art in preview and grid (no-art returns 404 twice, cached);
 `/trash/preview` returns 206 with `Content-Range`.
 
+## File details / metadata panel (added)
+
+40. **`MetadataService` + `GET /metadata?filecode=...|trashcode=...[&checksums=true]`.**
+    Returns ordered sections of label -> value (`File`, `Folder`, `Image`,
+    `Camera`, `Location`, `Video`/`Audio`, `Tags`, `PDF`, `Document`,
+    `Archive`, `Text`, `Checksums`); the UI renders whatever comes back, so a
+    new type is a server-only change. Every file gets basic info plus a
+    magic-byte "Detected type" that flags extension mismatches (a PNG named
+    `.dat`). Images/EXIF/GPS via `metadata-extractor`; audio/video via
+    `ffprobe` JSON (ships with ffmpeg); PDF via OpenPDF in lazy
+    (`RandomAccessFileOrArray`) mode; docx/xlsx/pptx by reading
+    `docProps/*.xml` from the zip (DOCTYPE disallowed against XXE, entry read
+    capped at 1 MB against decompression bombs); zip via the central directory
+    only; text via one streaming pass (encoding, line endings, longest line,
+    capped at 50M chars). Folder totals stop at 10k entries. SHA-256 + MD5 are
+    opt-in (button) and cached per path+size+mtime. Each extractor is isolated
+    (`extractSafely`) so a malformed file still shows its basic info.
+    Values are rendered with `textContent` - tags/titles come from the file.
+    **Known limit:** OpenPDF needs the optional BouncyCastle jars (~8 MB, not
+    bundled) to open *any* encrypted PDF, even owner-password-only ones, so
+    those show only "Encrypted: Yes - details not readable". Caught as
+    `NoClassDefFoundError` (an `Error`, not an `Exception`), which is why
+    `extractSafely` also catches `LinkageError`.
+41. **Folders now get a `code`** in `FileService.buildFileMeta` (was files
+    only), so the Details panel can look them up; folder download/delete/
+    rename still go by relativePath. Also fixed `deleteItem`/`renameItem`
+    in `code.js` using `.closest('.file-item')`, which is null on grid cards
+    - the grid view's Delete button threw instead of deleting.
+
+Verified live with dummy files only: EXIF JPEG (camera, exposure, GPS),
+tagged mp4 and mp3 (codecs, duration, album art, tags), 3-page PDF with info
+dict, encrypted PDF (graceful), docx properties, zip (entries, ratio,
+comment), CRLF/mixed/Latin-1 text, PNG disguised as `.dat`, binary with no
+extension, folder totals, checksums matching `Get-FileHash`, Details from
+list rows, the preview modal and trash, grid Delete.
+
 ## Backlog - not started
 
 - **Edit a file as text, from the browser.** Requested, for later - not

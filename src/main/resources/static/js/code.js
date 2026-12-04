@@ -234,7 +234,7 @@ function createFolderPrompt() {
 }
 
 function deleteItem(btn) {
-    const isDir = btn.closest('.file-item').getAttribute('data-is-dir') === 'true';
+    const isDir = btn.closest('.file-item, .grid-card').getAttribute('data-is-dir') === 'true';
     const name = btn.getAttribute('data-name');
     if (!confirm(`Delete "${name}"? It will be moved to trash.`)) return;
 
@@ -252,7 +252,7 @@ function deleteItem(btn) {
 }
 
 function renameItem(btn) {
-    const isDir = btn.closest('.file-item').getAttribute('data-is-dir') === 'true';
+    const isDir = btn.closest('.file-item, .grid-card').getAttribute('data-is-dir') === 'true';
     const oldName = btn.getAttribute('data-name');
     const oldPath = btn.getAttribute('data-path');
     const newName = prompt(`Rename "${oldName}" to:`, oldName);

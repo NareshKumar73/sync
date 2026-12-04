@@ -19,6 +19,8 @@
 		<swagger.version>3.2.1</swagger.version>
 		<oshi.version>7.4.3</oshi.version>
 		<thumbnailator.version>0.4.20</thumbnailator.version>
+		<metadata-extractor.version>2.22.0</metadata-extractor.version>
+		<openpdf.version>4.0.0</openpdf.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -78,6 +80,18 @@
 			<groupId>net.coobird</groupId>
 			<artifactId>thumbnailator</artifactId>
 			<version>${thumbnailator.version}</version>
+		</dependency>
+
+		<!-- File metadata viewer: photo EXIF/dimensions, and PDF page count/info -->
+		<dependency>
+			<groupId>com.drewnoakes</groupId>
+			<artifactId>metadata-extractor</artifactId>
+			<version>${metadata-extractor.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>${openpdf.version}</version>
 		</dependency>
 
 		<dependency>

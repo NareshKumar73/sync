@@ -78,7 +78,124 @@ function openPreview(url, name, fileType) {
         </div>`;
     }
 
-    new bootstrap.Modal(document.getElementById('previewModal')).show();
+    // "Details" button next to Download, injected once - the footer markup lives
+    // in both index.html and trash.html, this keeps them unchanged.
+    const params = new URL(url, location.href).searchParams;
+    const codeParam = params.has('trashcode') ? 'trashcode' : 'filecode';
+    const downloadBtn = document.getElementById('previewDownloadBtn');
+    let infoBtn = document.getElementById('previewInfoBtn');
+    if (!infoBtn) {
+        infoBtn = document.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.id = 'previewInfoBtn';
+        infoBtn.className = 'btn btn-surface btn-sm px-3';
+        infoBtn.innerHTML = '<span class="material-symbols-rounded">info</span> Details';
+        downloadBtn.parentElement.insertBefore(infoBtn, downloadBtn);
+    }
+    infoBtn.onclick = () => {
+        bootstrap.Modal.getInstance(document.getElementById('previewModal'))?.hide();
+        openInfo(codeParam, params.get(codeParam), name);
+    };
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('previewModal')).show();
+}
+
+// ---------------------------------------------------------------------------
+// Details (metadata) modal - built once on first use, shared by index/trash.
+// ---------------------------------------------------------------------------
+function ensureInfoModal() {
+    let modal = document.getElementById('infoModal');
+    if (modal) return modal;
+    document.body.insertAdjacentHTML('beforeend', `
+        <div class="modal fade" id="infoModal" tabindex="-1" aria-labelledby="infoTitle">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content surface-modal overflow-hidden">
+                    <div class="modal-header">
+                        <h5 class="modal-title fs-6 fw-semibold text-truncate" id="infoTitle">Details</h5>
+                        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" id="infoBody"></div>
+                    <div class="modal-footer py-3">
+                        <button type="button" class="btn btn-surface btn-sm px-3" id="infoChecksumBtn">
+                            <span class="material-symbols-rounded">tag</span> Compute checksums
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>`);
+    return document.getElementById('infoModal');
+}
+
+function openInfo(codeParam, code, name) {
+    const modal = ensureInfoModal();
+    document.getElementById('infoTitle').textContent = name || 'Details';
+    const checksumBtn = document.getElementById('infoChecksumBtn');
+    const query = `${codeParam}=${encodeURIComponent(code)}`;
+
+    checksumBtn.hidden = true;
+    checksumBtn.disabled = false;
+    checksumBtn.onclick = async () => {
+        checksumBtn.disabled = true;
+        checksumBtn.lastChild.textContent = ' Computing…';
+        await loadInfo(`/metadata?${query}&checksums=true`);
+        checksumBtn.hidden = true;
+        checksumBtn.lastChild.textContent = ' Compute checksums';
+    };
+
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+    loadInfo(`/metadata?${query}`).then(sections => {
+        // Folders have no checksums; files already showing them don't need the button.
+        checksumBtn.hidden = !sections || 'Folder' in sections || 'Checksums' in sections;
+    });
+}
+
+async function loadInfo(url) {
+    const body = document.getElementById('infoBody');
+    if (!body.querySelector('table')) {
+        body.innerHTML = '<div class="p-4 text-center"><div class="spinner-border spinner-border-sm text-primary"></div></div>';
+    }
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const sections = await res.json();
+        renderInfoSections(body, sections);
+        return sections;
+    } catch (e) {
+        body.innerHTML = '<div class="p-4 text-center text-danger">Failed to load file details.</div>';
+        return null;
+    }
+}
+
+function renderInfoSections(container, sections) {
+    container.replaceChildren();
+    for (const [title, entries] of Object.entries(sections)) {
+        const heading = document.createElement('h6');
+        heading.className = 'fw-bold mt-3 mb-2 text-primary';
+        heading.textContent = title;
+
+        const table = document.createElement('table');
+        table.className = 'table table-sm mb-0';
+        // Follow the active theme instead of Bootstrap's white table background.
+        table.style.setProperty('--bs-table-bg', 'transparent');
+        table.style.setProperty('--bs-table-color', 'inherit');
+        for (const [label, value] of Object.entries(entries)) {
+            const row = table.insertRow();
+            const th = document.createElement('th');
+            th.scope = 'row';
+            th.textContent = label;
+            th.style.width = '35%';
+            th.style.fontWeight = '500';
+            th.style.color = 'var(--md-sys-color-on-surface-variant)';
+            const td = row.insertCell();
+            // textContent, never innerHTML - tags/titles come from the file itself (untrusted).
+            td.textContent = value;
+            td.style.whiteSpace = 'pre-wrap';
+            td.style.wordBreak = 'break-word';
+            row.prepend(th);
+        }
+        container.append(heading, table);
+    }
+    container.firstElementChild?.classList.remove('mt-3');
 }
 
 // ---------------------------------------------------------------------------

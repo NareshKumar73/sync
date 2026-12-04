@@ -260,6 +260,11 @@
                                 <span class="material-symbols-rounded text-primary">folder_zip</span>
                             </a>
                             <button type="button" class="file-action-btn"
+                                    th:data-filecode="${file.code}" th:data-name="${file.name}"
+                                    onclick="openInfo('filecode', this.getAttribute('data-filecode'), this.getAttribute('data-name'))" title="Details" aria-label="Details">
+                                <span class="material-symbols-rounded">info</span>
+                            </button>
+                            <button type="button" class="file-action-btn"
                                     th:data-filecode="${file.code}" th:data-path="${file.relativePath}" th:data-name="${file.name}"
                                     onclick="renameItem(this)" title="Rename" aria-label="Rename">
                                 <span class="material-symbols-rounded">drive_file_rename_outline</span>
@@ -289,6 +294,11 @@
                                 <a th:if="${file.directory}" th:href="@{/zip-folder(path=${file.relativePath})}" class="file-action-btn" title="Download Folder ZIP" aria-label="Download Folder ZIP">
                                     <span class="material-symbols-rounded text-primary">folder_zip</span>
                                 </a>
+                                <button type="button" class="file-action-btn"
+                                        th:data-filecode="${file.code}" th:data-name="${file.name}"
+                                        onclick="openInfo('filecode', this.getAttribute('data-filecode'), this.getAttribute('data-name'))" title="Details" aria-label="Details">
+                                    <span class="material-symbols-rounded">info</span>
+                                </button>
                                 <button type="button" class="file-action-btn"
                                         th:data-filecode="${file.code}" th:data-path="${file.relativePath}" th:data-name="${file.name}"
                                         onclick="deleteItem(this)" title="Delete" aria-label="Delete">

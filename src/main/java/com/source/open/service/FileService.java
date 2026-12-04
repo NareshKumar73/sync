@@ -354,6 +354,9 @@ public class FileService {
 		fm.setPath(path);
 
 		String urlSafeFilename = new String(base64Encoder.encode(getHashLength8(fm.getRelativePath())));
+		// Folders need a code too (the Details panel looks them up by it); folder
+		// download/delete/rename still go by relativePath, not this code.
+		fm.setCode(urlSafeFilename);
 
 		if (isDir) {
 			fm.setDirectory(true);
@@ -364,7 +367,6 @@ public class FileService {
 		} else {
 			fm.setDirectory(false);
 			String downloadLink = "/download?filecode=" + urlSafeFilename;
-			fm.setCode(urlSafeFilename);
 			fm.setUrl(downloadLink);
 			fm.setSize(friendlyFileSize(size));
 			fm.setSizeInBytes(size);

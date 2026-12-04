@@ -88,6 +88,10 @@
                             <span class="material-symbols-rounded">visibility</span>
                         </button>
                         <button type="button" class="file-action-btn" th:data-trashcode="${file.code}" th:data-name="${file.name}"
+                                onclick="openInfo('trashcode', this.getAttribute('data-trashcode'), this.getAttribute('data-name'))" title="Details" aria-label="Details">
+                            <span class="material-symbols-rounded">info</span>
+                        </button>
+                        <button type="button" class="file-action-btn" th:data-trashcode="${file.code}" th:data-name="${file.name}"
                                 th:data-folder-missing="${file.originalFolderMissing}"
                                 onclick="restoreItem(this)" title="Restore" aria-label="Restore">
                             <span class="material-symbols-rounded text-success">restore_from_trash</span>

@@ -64,6 +64,7 @@ public class FileController {
 	private final SimpMessagingTemplate messagingTemplate;
 	private final com.source.open.service.ZipStreamService zipStreamService;
 	private final com.source.open.service.ThumbnailService thumbnailService;
+	private final com.source.open.service.MetadataService metadataService;
 
 	@GetMapping("/files")
 	public ResponseEntity<FileListJson> fileList() {
@@ -433,6 +434,18 @@ public class FileController {
 		return ResponseEntity.ok().eTag(eTag).lastModified(fm.getLastModifiedEpoch()).contentType(mime)
 				.header(HttpHeaders.CACHE_CONTROL, "max-age=3600")
 				.body(new FileSystemResource(thumb));
+	}
+
+	/**
+	 * Info panel data for a live file/folder (filecode) or a trash item
+	 * (trashcode). Checksums read the whole file, so they're opt-in.
+	 */
+	@GetMapping("/metadata")
+	public Map<String, Map<String, String>> metadata(@RequestParam(required = false) String filecode,
+			@RequestParam(required = false) String trashcode,
+			@RequestParam(defaultValue = "false") boolean checksums) throws IOException {
+		FileMeta fm = trashcode != null ? lookupTrashFile(trashcode) : lookupFile(filecode);
+		return metadataService.describe(fm.getPath(), checksums);
 	}
 
 	@GetMapping("/trash/preview")
