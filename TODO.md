@@ -380,8 +380,8 @@ list rows, the preview modal and trash, grid Delete.
     and appDir containment as the single-item endpoints, and return
     `{done, failed:[{name, reason}]}` - 200, or 207 if anything failed;
     one `refreshFileList` + one broadcast per request. Folder rows now have a
-    selection checkbox too (list view only - grid cards still don't), and
-    the selection bar gained Move and Delete. Move shows a destination
+    selection checkbox too, and the selection bar gained Move and Delete.
+    Grid cards got checkboxes as well (#48). Move shows a destination
     dropdown (`/files/recursive` folders, minus the current folder and the
     selected folders' own subtrees), then a confirmation listing the items;
     Delete confirms with the same list. Partial failures show in a dialog,
@@ -411,6 +411,24 @@ subfolder) into `docs/` where a same-named file already existed - 3 moved,
 the clash reported and both copies untouched; moved back with one clash -
 failure dialog stayed up with no auto-reload; bulk-deleted a folder + file
 into the trash; rename clash -> 409; trailing-space and `:` names -> 400.
+
+48. **Selection in grid view.** Each grid card has a checkbox (`.grid-check`,
+    no form name) that only mirrors the list's `.file-check` box for the same
+    filecode - the list boxes stay the single source of truth, so Select All,
+    the ZIP form, Move and Delete work unchanged and nothing is submitted
+    twice. Selected cards get a primary-colored outline; once anything is
+    selected every card's checkbox stays visible. The checkbox sits at the
+    thumbnail's bottom-left because a file card's five top-right action
+    buttons span nearly the whole 176px card. Card controls (checkbox and
+    action buttons, which were hover-only) now also show on keyboard focus
+    and always on touch screens (`@media (hover: none)`). `updateSelection()`
+    also runs on load (checkboxes restored by back/forward) and no longer
+    throws in an empty folder, which has no Select All box.
+
+Verified live with dummy files: ticked two files and a folder from the grid
+with real clicks (list boxes, count and outlines all in sync), moved them to
+another folder through the bar, Select All ticks every card, keyboard focus
+and the phone emulation show the controls, empty folder loads clean.
 
 ## Backlog - not started
 

@@ -476,13 +476,24 @@ function toggleAll(source) {
     updateSelection();
 }
 
+// Grid checkboxes only mirror the list's .file-check boxes, which stay the single
+// source of truth for selection (and the only ones submitted with the ZIP form).
+function toggleGridCheck(gridCb) {
+    const listCb = document.querySelector(`.file-check[value="${CSS.escape(gridCb.getAttribute('data-code'))}"]`);
+    if (listCb) listCb.checked = gridCb.checked;
+    updateSelection();
+}
+
 function updateSelection() {
-    let checkboxes = document.getElementsByClassName('file-check');
-    let count = 0;
-    for (let i = 0; i < checkboxes.length; i++) {
-        if (checkboxes[i].checked) count++;
-    }
-    
+    const checked = new Set([...document.querySelectorAll('.file-check:checked')].map(cb => cb.value));
+    const count = checked.size;
+
+    document.querySelectorAll('.grid-check').forEach(g => {
+        g.checked = checked.has(g.getAttribute('data-code'));
+        g.closest('.grid-card').classList.toggle('selected', g.checked);
+    });
+    document.querySelector('.file-grid')?.classList.toggle('selecting', count > 0);
+
     document.getElementById('selected-count').innerText = count;
     let selectionBar = document.getElementById('selection-bar');
     
@@ -490,7 +501,8 @@ function updateSelection() {
         selectionBar.classList.add('show');
     } else {
         selectionBar.classList.remove('show');
-        document.getElementById('select-all').checked = false;
+        const selectAll = document.getElementById('select-all'); // absent in an empty folder
+        if (selectAll) selectAll.checked = false;
     }
 }
 
@@ -978,6 +990,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     // when the grid isn't the visible view).
     applyViewMode();
     renderGridThumbnails();
+    if (document.getElementById('selection-bar')) updateSelection(); // checkboxes the browser restored on back/forward
 
     // Live file-list updates (also used for chat); safe to call once up front.
     connectWebSocket();

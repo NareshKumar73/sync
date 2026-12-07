@@ -1099,8 +1099,45 @@ body {
     transition: opacity var(--md-sys-motion-duration-short) ease;
 }
 
-.grid-card:hover .grid-actions {
+.grid-card:hover .grid-actions,
+.grid-card:focus-within .grid-actions {
     opacity: 1;
+}
+
+/* Selection checkbox: shown on hover/focus, and always once anything is selected
+   so the selection state stays visible while picking more. Sits at the
+   thumbnail's bottom-left (120px = .grid-thumb height) because a file card's
+   five top-right action buttons span almost the whole card width. */
+.grid-check {
+    position: absolute;
+    top: calc(120px - 1.15rem - 9px);
+    left: 9px;
+    z-index: 1;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--md-sys-motion-duration-short) ease;
+}
+
+.grid-card:hover .grid-check,
+.grid-card:focus-within .grid-check,
+.file-grid.selecting .grid-check {
+    opacity: 1;
+}
+
+.grid-card.selected {
+    border-color: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 1px var(--md-sys-color-primary);
+}
+
+/* Touch screens have no hover: keep card controls visible there. */
+@media (hover: none) {
+    .grid-actions,
+    .grid-check {
+        opacity: 1;
+    }
 }
 
 .grid-actions .file-action-btn {
