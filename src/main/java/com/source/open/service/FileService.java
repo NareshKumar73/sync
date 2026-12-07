@@ -242,8 +242,30 @@ public class FileService {
 		if (dest.startsWith(source) && !dest.equals(source))
 			throw new IllegalArgumentException("Can't move a folder into itself");
 		Files.createDirectories(dest.getParent());
-		Files.move(source, dest);
+		if (isCaseOnlyRename(source, dest)) {
+			// On a case-insensitive filesystem Files.move sees a.txt -> A.txt as
+			// the same file and does nothing, so go through a temporary name.
+			Path temp = source.resolveSibling(".rename-" + System.nanoTime());
+			Files.move(source, temp);
+			try {
+				Files.move(temp, dest);
+			} catch (IOException e) {
+				Files.move(temp, source); // put it back rather than leave the temp name
+				throw e;
+			}
+		} else {
+			Files.move(source, dest);
+		}
 		return dest;
+	}
+
+	// Same folder and same entry on disk, differing only in letter case. All of
+	// these matter: isSameFile alone is also true for a link pointing at source.
+	private static boolean isCaseOnlyRename(Path source, Path dest) throws IOException {
+		String from = source.getFileName().toString();
+		String to = dest.getFileName().toString();
+		return !from.equals(to) && from.equalsIgnoreCase(to) && source.getParent().equals(dest.getParent())
+				&& Files.exists(dest) && Files.isSameFile(source, dest);
 	}
 
 	public String friendlyFileSize(long bytes) {

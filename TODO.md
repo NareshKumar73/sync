@@ -394,10 +394,10 @@ list rows, the preview modal and trash, grid Delete.
     (bypassing the trash). Now a clash throws `FileAlreadyExistsException` ->
     409 from both rename endpoints, "already exists there" per item in bulk
     move; moving a folder into its own subtree is refused too.
-    **Known limit (pre-existing, unchanged):** a case-only rename on Windows
-    (`a.txt` -> `A.txt`) returns 200 but does nothing - `Files.move` treats it
-    as the same file with or without `REPLACE_EXISTING`. Would need a move
-    via a temporary name.
+    A case-only rename on Windows (`a.txt` -> `A.txt`) used to return 200 and
+    do nothing (`Files.move` treats it as the same file); `move` now goes
+    through a temporary name for that case, rolling back if the second step
+    fails.
 47. **`InvalidPathException` -> 400** in `GlobalExceptionHandler`: names the
     OS can't represent (Windows trailing space or `:`, NUL anywhere) were
     500s. A probe of 25 Windows/encoding tricks found no escape from appDir:

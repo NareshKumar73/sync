@@ -89,6 +89,29 @@ class FileServiceTest {
 	}
 
 	@Test
+	void caseOnlyRenameTakesEffect(@TempDir Path workDir) throws IOException {
+		String originalUserDir = System.getProperty("user.dir");
+		System.setProperty("user.dir", workDir.toString());
+		try {
+			FileService fs = new FileService();
+			Path file = Files.writeString(fs.getAppDir().resolve("a.txt"), "a");
+			Path dir = Files.createDirectory(fs.getAppDir().resolve("photos"));
+			Files.writeString(dir.resolve("pic.txt"), "p");
+
+			fs.move(file, "A.txt");
+			fs.move(dir, "Photos");
+
+			// Compare the names the filesystem reports: Path.equals/exists ignore case on Windows.
+			try (var list = Files.list(fs.getAppDir())) {
+				assertThat(list.map(p -> p.getFileName().toString())).containsExactlyInAnyOrder("A.txt", "Photos");
+			}
+			assertThat(fs.getAppDir().resolve("Photos/pic.txt")).hasContent("p");
+		} finally {
+			System.setProperty("user.dir", originalUserDir);
+		}
+	}
+
+	@Test
 	void listTrashRejectsPathsOutsideTheTrash(@TempDir Path workDir) throws IOException {
 		String originalUserDir = System.getProperty("user.dir");
 		System.setProperty("user.dir", workDir.toString());
