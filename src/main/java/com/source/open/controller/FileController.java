@@ -4,7 +4,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,8 +14,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.springframework.core.io.FileSystemResource;
@@ -141,23 +138,8 @@ public class FileController {
 		response.setContentType("application/zip");
 		response.setHeader("Content-Disposition", "attachment; filename=\"" + folder.getFileName() + ".zip\"");
 
-		try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream());
-				Stream<Path> walk = Files.walk(folder)) {
-
-			walk.filter(Files::isRegularFile).forEach(file -> {
-				// Zip entry names are always "/"-separated regardless of OS - a raw
-				// Windows path would leak backslashes into the archive and break
-				// cross-platform unzip tools.
-				String entryName = folder.relativize(file).toString().replace("\\", "/");
-				ZipEntry entry = new ZipEntry(entryName);
-				try {
-					zos.putNextEntry(entry);
-					Files.copy(file, zos);
-					zos.closeEntry();
-				} catch (IOException e) {
-					throw new UncheckedIOException(e);
-				}
-			});
+		try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream())) {
+			zipStreamService.addFolder(zos, folder, "");
 		}
 	}
 

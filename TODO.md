@@ -429,6 +429,11 @@ Verified live with dummy files: ticked two files and a folder from the grid
 with real clicks (list boxes, count and outlines all in sync), moved them to
 another folder through the bar, Select All ticks every card, keyboard focus
 and the phone emulation show the controls, empty folder loads clean.
+49. **Download ZIP includes selected folders.** `ZipStreamService.writeZip`
+    packs a selected folder as `name/...` (empty subfolders included) instead
+    of skipping it; the folder walk moved to `ZipStreamService.addFolder`,
+    now shared with `/zip-folder`. Replaces #45's "folders are skipped"
+    notice. Covered by `ZipStreamServiceTest`; both downloads checked live.
 
 ## Backlog - not started
 

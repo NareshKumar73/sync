@@ -516,13 +516,6 @@ function selectedItems() {
 }
 
 function submitZipDownload() {
-    const items = selectedItems();
-    // The multi-file ZIP only packs files; each folder row has its own ZIP button.
-    if (items.every(i => i.isDir)) {
-        showToast('Folders download from their own ZIP button');
-        return;
-    }
-    if (items.some(i => i.isDir)) showToast('Selected folders are skipped - use each folder\'s own ZIP button', 5000);
     document.getElementById('download-form').submit();
 }
 

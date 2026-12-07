@@ -1,11 +1,14 @@
 package com.source.open.service;
 
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -17,7 +20,7 @@ import com.source.open.dto.FileMeta;
 import lombok.extern.log4j.Log4j2;
 
 /**
- * Writes the multi-file /zip-stream archive. Split out of FileController so
+ * Writes the /zip-stream and /zip-folder archives. Split out of FileController so
  * 
  * @ConcurrencyLimit can actually cap concurrent zip writes: the controller
  *                   method only builds a StreamingResponseBody, which
@@ -35,14 +38,38 @@ public class ZipStreamService {
 		try (ZipOutputStream zipOut = new ZipOutputStream(out)) {
 			for (String filecode : filecodes) {
 				FileMeta fm = localFiles.get(filecode);
-				if (fm == null || fm.isDirectory() || fm.getPath() == null || !Files.exists(fm.getPath())) {
+				if (fm == null || fm.getPath() == null || !Files.exists(fm.getPath())) {
 					continue;
 				}
-				zipOut.putNextEntry(new ZipEntry(uniqueZipEntryName(usedEntryNames, fm.getName())));
-				Files.copy(fm.getPath(), zipOut);
+				String name = uniqueZipEntryName(usedEntryNames, fm.getName());
+				if (fm.isDirectory()) {
+					addFolder(zipOut, fm.getPath(), name + "/");
+				} else {
+					zipOut.putNextEntry(new ZipEntry(name));
+					Files.copy(fm.getPath(), zipOut);
+				}
 			}
 		} catch (Exception e) {
 			log.error("Failed to build zip stream", e);
+		}
+	}
+
+	/**
+	 * Adds everything under folder, empty subfolders included. prefix is "" to put
+	 * the contents at the top of the archive, or "name/" to nest them.
+	 */
+	public void addFolder(ZipOutputStream zipOut, Path folder, String prefix) throws IOException {
+		try (Stream<Path> walk = Files.walk(folder)) {
+			for (Path path : (Iterable<Path>) walk::iterator) {
+				// Always "/"-separated: Windows separators break unzip tools elsewhere.
+				String entry = prefix + folder.relativize(path).toString().replace("\\", "/");
+				if (Files.isRegularFile(path)) {
+					zipOut.putNextEntry(new ZipEntry(entry));
+					Files.copy(path, zipOut);
+				} else if (Files.isDirectory(path) && !entry.isEmpty()) {
+					zipOut.putNextEntry(new ZipEntry(entry.endsWith("/") ? entry : entry + "/"));
+				}
+			}
 		}
 	}
 
